@@ -418,6 +418,19 @@ function TabPanel({
   );
 }
 
+/** For matching what's typed: "spiderman" finds "Spider-Man", "amelie" finds "Amélie". */
+const searchable = (text: string) =>
+  text
+    .normalize("NFD")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, "");
+
+const TYPE_FILTERS: { id: MediaType | "all"; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "movie", label: "Films" },
+  { id: "tv", label: "TV series" },
+];
+
 /** Services offered as watchlist filters, named as TMDB names them. */
 const WATCHLIST_SERVICES = [
   { name: "Disney Plus", label: "Disney+" },
@@ -476,15 +489,23 @@ function WatchlistPanel({
     return known.length ? new Set(known.filter((i) => !inSeries(i.key, infoOf[i.key])).map((i) => i.key)) : null;
   }, [allItems, infoOf, inSeries]);
   const [onlyStandalone, setOnlyStandalone] = useState(false);
-  const filterStandalone = onlyStandalone && standalone !== null;
+  const [find, setFind] = useState("");
+  const [typeFilter, setTypeFilter] = useState<MediaType | "all">("all");
+  const filterStandalone = onlyStandalone && standalone !== null && typeFilter !== "tv";
+  const needle = searchable(find);
   const items = useMemo(
     () =>
       allItems.filter(
         (i) =>
           (!picked.length || servicesOf.get(i.key)?.some((s) => picked.includes(s))) &&
-          (!filterStandalone || standalone?.has(i.key)),
+          (!filterStandalone || standalone?.has(i.key)) &&
+          (typeFilter === "all" || i.type === typeFilter) &&
+          // By title, or by the franchise on its banner.
+          (!needle ||
+            searchable(i.title).includes(needle) ||
+            searchable(franchiseNameFor(i.key, infoOf[i.key]) ?? "").includes(needle)),
       ),
-    [allItems, picked, servicesOf, filterStandalone, standalone],
+    [allItems, picked, servicesOf, filterStandalone, standalone, typeFilter, needle, franchiseNameFor, infoOf],
   );
   const minutesOf = useMinutesOf(items);
 
@@ -503,6 +524,13 @@ function WatchlistPanel({
   );
   const totalMinutes = sections.reduce((sum, sec) => sum + sec.minutes, 0);
   const totalPending = sections.some((sec) => sec.pending);
+  const filtered = picked.length > 0 || filterStandalone || typeFilter !== "all" || needle !== "";
+  const shownSections = sections.filter(
+    (sec) =>
+      (typeFilter === "all" || sec.type === typeFilter) &&
+      (!filterStandalone || sec.type === "movie") &&
+      (!needle || sec.items.length > 0 || items.length === 0), // a search only shows headings with matches
+  );
 
   return (
     <section hidden={!active} className="space-y-8">
@@ -556,6 +584,35 @@ function WatchlistPanel({
             )}
           </p>
         </div>
+        {allItems.length > 0 && (
+          <div className="mb-6 space-y-3">
+            <input
+              type="search"
+              value={find}
+              onChange={(e) => setFind(e.target.value)}
+              placeholder="Find in your watchlist…"
+              aria-label="Find in your watchlist"
+              enterKeyHint="search"
+              autoCorrect="off"
+              className="w-full rounded-lg border border-line bg-panel px-3 py-2.5 text-base outline-none placeholder:text-muted focus:border-accent"
+            />
+            <div role="group" aria-label="Show films or TV series" className="flex gap-2">
+              {TYPE_FILTERS.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  aria-pressed={typeFilter === t.id}
+                  onClick={() => setTypeFilter(t.id)}
+                  className={`flex-1 rounded-lg border px-3 py-2 text-sm font-medium sm:flex-none sm:px-5 ${
+                    typeFilter === t.id ? "border-accent bg-accent text-black" : "border-line bg-panel text-muted hover:border-accent hover:text-accent"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {servicesOf.size > 0 && (
           <div className="mb-6">
             <p className="mb-2 text-sm text-muted">Streaming in the UK on</p>
@@ -586,7 +643,7 @@ function WatchlistPanel({
             <p className="mt-2 text-xs text-muted">Data from JustWatch</p>
           </div>
         )}
-        {standalone && (
+        {standalone && typeFilter !== "tv" && (
           <button
             type="button"
             aria-pressed={filterStandalone}
@@ -606,7 +663,7 @@ function WatchlistPanel({
           </div>
         ) : (
           <div className="space-y-8">
-            {sections.filter((sec) => !filterStandalone || sec.type === "movie").map((sec) => (
+            {shownSections.map((sec) => (
               <div key={sec.type}>
                 <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">
                   {sec.label} <span className="ml-1 font-normal opacity-70">{sec.items.length}</span>
@@ -618,7 +675,7 @@ function WatchlistPanel({
                 </h2>
                 {sec.items.length === 0 ? (
                   <p className="text-sm text-muted">
-                    No {sec.type === "movie" ? "films" : "TV series"} {picked.length || filterStandalone ? "match those filters" : "on your watchlist yet"}.
+                    No {sec.type === "movie" ? "films" : "TV series"} {filtered ? "match" : "on your watchlist yet"}.
                   </p>
                 ) : (
                   <div className={GRID}>
