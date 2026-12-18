@@ -17,7 +17,7 @@ import {
   type TitleFacts,
 } from "@/lib/types";
 
-const PRESETS = [1, 2, 2.5, 3, 3.5, 4, 4.5, 5];
+const PRESETS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 interface RateModalProps {
   item: SearchResult;
@@ -30,8 +30,8 @@ interface RateModalProps {
 }
 
 export default function RateModal({ item, existing, allGroups, onSave, onRemove, onActor, onClose }: RateModalProps) {
-  const [rating, setRating] = useState(existing?.rating ?? 3);
-  const [draft, setDraft] = useState((existing?.rating ?? 3).toFixed(1));
+  const [rating, setRating] = useState(existing?.rating ?? 6);
+  const [draft, setDraft] = useState((existing?.rating ?? 6).toFixed(1));
   const [watched, setWatched] = useState(existing?.watched ?? todayISO());
   const [review, setReview] = useState(existing?.review ?? "");
   const [groups, setGroups] = useState<string[]>(existing?.groups ?? []);
@@ -91,6 +91,7 @@ export default function RateModal({ item, existing, allGroups, onSave, onRemove,
       year: item.year,
       poster: item.poster,
       rating,
+      outOf: 10,
       review: review.trim(),
       groups: normalizeGroups(groups),
       ...facts,
@@ -148,7 +149,7 @@ export default function RateModal({ item, existing, allGroups, onSave, onRemove,
           {describeFacts(facts) && <p className="text-sm text-muted">{describeFacts(facts)}</p>}
           <div className="mt-3 flex items-center gap-2">
             <Stars rating={rating} size={22} />
-            <span className="text-xl font-semibold tabular-nums text-star">{rating.toFixed(1)}</span>
+            <span className="text-xl font-semibold tabular-nums text-star">{rating.toFixed(1)}<span className="text-sm font-normal text-muted"> / 10</span></span>
           </div>
         </div>
       </div>
@@ -163,13 +164,13 @@ export default function RateModal({ item, existing, allGroups, onSave, onRemove,
           <input
             type="range"
             min={0}
-            max={5}
+            max={10}
             step={0.1}
             value={rating}
             onChange={(e) => set(parseFloat(e.target.value))}
             aria-label="Rating slider"
             className="range min-w-0 flex-1 cursor-pointer"
-            style={{ "--pct": `${rating * 20}%` } as CSSProperties}
+            style={{ "--pct": `${rating * 10}%` } as CSSProperties}
           />
           <button type="button" className={stepBtn} onClick={() => set(rating + 0.1)}>
             +0.1
@@ -184,7 +185,7 @@ export default function RateModal({ item, existing, allGroups, onSave, onRemove,
             id="rating-input"
             type="number"
             min={0}
-            max={5}
+            max={10}
             step={0.1}
             value={draft}
             inputMode="decimal"
@@ -206,7 +207,7 @@ export default function RateModal({ item, existing, allGroups, onSave, onRemove,
                   : "border-line bg-bg text-muted hover:border-accent hover:text-accent"
               }`}
             >
-              {p.toFixed(1)}
+              {p}
             </button>
           ))}
         </div>

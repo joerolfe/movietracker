@@ -8,7 +8,7 @@ import { getDetails, type Details } from "@/lib/details";
 import type { CastMember, MediaType } from "@/lib/types";
 import { useKnownFor } from "@/lib/useKnownFor";
 
-/** "IMDb ★ 4.0 · you're 0.5 higher" */
+/** "IMDb ★ 8.0 · you're 0.5 higher" */
 function ImdbScore({ score, rating }: { score: number; rating?: number }) {
   const diff = rating === undefined ? null : Math.round((rating - score) * 10) / 10;
   return (

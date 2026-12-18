@@ -16,7 +16,8 @@ export interface Entry {
   title: string;
   year: string;
   poster: string | null;
-  rating: number; // 0-5, one decimal
+  rating: number; // 0-10, one decimal
+  outOf: 10; // missing on ratings saved when the app was out of 5; see `outOfTen`
   review: string;
   groups?: string[]; // user-defined collections, e.g. "Marvel"
   minutes?: number; // total duration: film runtime, or all aired episodes for a series
@@ -41,11 +42,21 @@ export interface WatchItem {
 
 export const entryKey = (type: MediaType, id: number) => `${type}-${id}`;
 
-/** Clamp to 0-5 and snap to one decimal place. */
+/** Clamp to 0-10 and snap to one decimal place. */
 export function snapRating(value: number): number {
   if (!Number.isFinite(value)) return 0;
-  const clamped = Math.min(5, Math.max(0, value));
+  const clamped = Math.min(10, Math.max(0, value));
   return Math.round(clamped * 10) / 10;
+}
+
+/**
+ * Ratings used to be out of 5, and those rows are still stored that way, so double them when read.
+ * The `outOf` marker means a rating can't be doubled twice. An unmarked rating above 5 can only be
+ * a new one re-saved by a tab still running the old version, so it's already out of 10.
+ */
+export function outOfTen(entry: Omit<Entry, "outOf"> & { outOf?: number }): Entry {
+  const rating = entry.outOf === 10 || entry.rating > 5 ? entry.rating : entry.rating * 2;
+  return { ...entry, rating: snapRating(rating), outOf: 10 };
 }
 
 export function todayISO(): string {

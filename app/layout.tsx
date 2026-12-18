@@ -9,7 +9,7 @@ const geistSans = Geist({
 
 export const metadata: Metadata = {
   title: "Movie Tracker",
-  description: "Rate films and TV series out of 5, to one decimal place.",
+  description: "Rate films and TV series out of 10, to one decimal place.",
   // "Add to Home Screen" on iPhone opens full-screen, like an app.
   appleWebApp: { capable: true, title: "Movies", statusBarStyle: "black-translucent" },
   formatDetection: { telephone: false },

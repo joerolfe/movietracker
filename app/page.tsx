@@ -18,7 +18,7 @@ import { useMyServices } from "@/lib/useMyServices";
 import { useEntries } from "@/lib/useEntries";
 import type { SyncStatus } from "@/lib/useSyncedList";
 import { useWatchlist } from "@/lib/useWatchlist";
-import { describeFacts, entryKey, formatDuration, normalizeGroups, type Entry, type MediaType, type CastMember, type SearchResult, type TitleFacts, type WatchItem } from "@/lib/types";
+import { describeFacts, entryKey, formatDuration, normalizeGroups, outOfTen, type Entry, type MediaType, type CastMember, type SearchResult, type TitleFacts, type WatchItem } from "@/lib/types";
 
 type Sort = "recent" | "highest" | "lowest" | "az";
 
@@ -274,7 +274,7 @@ function TabPanel({
   const minutesOf = useMinutesOf(entries);
   const watched = sumMinutes(entries, minutesOf);
   const average = entries.length ? entries.reduce((s, e) => s + e.rating, 0) / entries.length : 0;
-  const full = Math.round(average);
+  const full = Math.round(average / 2); // five stars, two points each
   const starText = "★".repeat(full) + "☆".repeat(5 - full);
 
   return (
@@ -713,9 +713,8 @@ export default function Home() {
       const merged = new Map(entries.map((e) => [e.key, e]));
       for (const raw of valid) {
         const e: Entry = {
-          ...raw,
+          ...outOfTen(raw), // older exports are out of 5
           key: entryKey(raw.type, raw.id),
-          rating: Math.min(5, Math.max(0, Math.round(raw.rating * 10) / 10)),
           review: raw.review ?? "",
           groups: Array.isArray(raw.groups) ? normalizeGroups(raw.groups.filter((g) => typeof g === "string")) : [],
           year: raw.year ?? "",

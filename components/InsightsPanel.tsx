@@ -114,7 +114,7 @@ export default function InsightsPanel({
               <CompareList title="You liked more" rows={higher} onOpen={onOpenTitle} />
               <CompareList title="You liked less" rows={lower} onOpen={onOpenTitle} />
             </div>
-            <p className="mt-3 text-xs text-muted">IMDb scores are halved to be out of 5. Information courtesy of IMDb (imdb.com). Used with permission.</p>
+            <p className="mt-3 text-xs text-muted">Information courtesy of IMDb (imdb.com). Used with permission.</p>
           </>
         )}
         {failed > 0 && (

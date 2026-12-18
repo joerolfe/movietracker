@@ -74,6 +74,9 @@ export interface FilmList {
   exclude?: number[];
 }
 
+/** TMDB collections never shown as a franchise of their own. */
+export const HIDDEN_COLLECTIONS = [987044]; // Joker
+
 // Add a line here to track another franchise.
 export const FILM_LISTS: FilmList[] = [
   // Main series, Wolverine, Deadpool, and The New Mutants.
@@ -93,6 +96,13 @@ export const FILM_LISTS: FilmList[] = [
     name: "MCU",
     featured: true,
     discover: { with_keywords: "180547", with_companies: "420", without_genres: "16,99,10770" },
+  },
+  {
+    // Tobey Maguire, Andrew Garfield, Tom Holland, Spider-Verse, and the 1970s films.
+    id: "spider-man",
+    name: "Spider-Man",
+    featured: true,
+    collections: [556, 125574, 531241, 573436, 225941],
   },
   { id: "fast-and-furious", name: "Fast & Furious", featured: true, collections: [9485] },
   { id: "nolan", name: "Christopher Nolan films", featured: true, director: 525 },

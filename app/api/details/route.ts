@@ -157,7 +157,7 @@ export async function GET(request: Request) {
       overview: d.overview ?? "",
       wikidataId: d.external_ids?.wikidata_id || undefined,
       collection: d.belongs_to_collection ? { id: d.belongs_to_collection.id, name: d.belongs_to_collection.name } : null,
-      imdb: imdb && Math.round(imdb * 5) / 10, // out of 10 -> out of 5, like your ratings
+      imdb,
       watch: watchOptions(d),
       cast: topCast((type === "movie" ? d.credits : d.aggregate_credits)?.cast ?? []),
       ...facts,

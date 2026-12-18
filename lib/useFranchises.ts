@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { FILM_LISTS } from "./franchises";
+import { FILM_LISTS, HIDDEN_COLLECTIONS } from "./franchises";
 import type { Entry, Franchise } from "./types";
 import type { Library } from "./useLibrary";
 
@@ -41,7 +41,7 @@ export function useFranchises(films: Entry[], library: Library, enabled: boolean
     const groups = new Set(films.flatMap((f) => f.groups ?? []).map((g) => g.toLowerCase()));
     return JSON.stringify({
       lists: FILM_LISTS.filter((l) => l.featured || (l.group && groups.has(l.group.toLowerCase()))).map((l) => l.id),
-      collections: films.map((f) => [f.id, library.infoOf[f.key]?.collection?.id]).filter(([, c]) => c),
+      collections: films.map((f) => [f.id, library.infoOf[f.key]?.collection?.id]).filter(([, c]) => c && !HIDDEN_COLLECTIONS.includes(Number(c))),
     });
   }, [films, library.infoOf]);
 

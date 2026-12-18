@@ -6,7 +6,7 @@ export interface Details extends TitleFacts {
   cast: CastMember[];
   wikidataId?: string;
   collection: { id: number; name: string } | null;
-  imdb?: number | null; // IMDb rating halved to be out of 5; null if unrated, missing if it couldn't be checked
+  imdb?: number | null; // IMDb rating out of 10; null if unrated, missing if it couldn't be checked
   watch: WatchOptions | null;
 }
 

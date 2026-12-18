@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Movie Tracker",
     short_name: "Movies",
-    description: "Rate films and TV series out of 5, to one decimal place.",
+    description: "Rate films and TV series out of 10, to one decimal place.",
     start_url: "/",
     display: "standalone",
     background_color: "#14181c",

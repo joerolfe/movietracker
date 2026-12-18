@@ -1,5 +1,5 @@
 interface StarsProps {
-  rating: number; // 0-5, fractional
+  rating: number; // 0-10, fractional
   size?: number;
   className?: string;
 }
@@ -23,16 +23,16 @@ function Star({ fill, size }: { fill: number; size: number }) {
   );
 }
 
-/** Five stars with fractional fill: 3.7 = 3 full stars + 70% of the 4th. */
+/** Five stars, each worth two points, with fractional fill: 7.4 = 3 full stars + 70% of the 4th. */
 export default function Stars({ rating, size = 20, className = "" }: StarsProps) {
   return (
     <span
       className={`inline-flex gap-0.5 ${className}`}
       role="img"
-      aria-label={`${rating.toFixed(1)} out of 5 stars`}
+      aria-label={`${rating.toFixed(1)} out of 10`}
     >
       {[0, 1, 2, 3, 4].map((i) => (
-        <Star key={i} size={size} fill={rating - i} />
+        <Star key={i} size={size} fill={rating / 2 - i} />
       ))}
     </span>
   );
