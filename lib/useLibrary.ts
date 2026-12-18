@@ -5,7 +5,7 @@ import { getDetails, type Details } from "./details";
 import type { MediaType } from "./types";
 
 /** The parts of a title's details that lists, filters and insights need for every title at once. */
-export type TitleFile = Pick<Details, "cast" | "collection" | "imdb" | "watch">;
+export type TitleFile = Pick<Details, "cast" | "collection" | "groups" | "imdb" | "watch">;
 type Saved = Record<string, TitleFile & { at: number }>;
 export interface Library {
   infoOf: Record<string, TitleFile | undefined>;
@@ -51,7 +51,11 @@ export function useLibrary(
       const saved = readSaved(name);
       const wanted = keys.split(",");
       const found: Saved = {};
-      for (const key of wanted) if (saved[key]?.imdb !== undefined && saved[key].at > Date.now() - maxAge) found[key] = saved[key];
+      for (const key of wanted) {
+        const hit = saved[key];
+        // Entries saved before a field existed are fetched again.
+        if (hit?.imdb !== undefined && hit.groups && hit.at > Date.now() - maxAge) found[key] = hit;
+      }
       const queue = wanted.filter((key) => !found[key]);
       setInfoOf({ ...found });
       setBusy(queue.length > 0);
@@ -61,12 +65,12 @@ export function useLibrary(
           for (let key = queue.shift(); key && !cancelled; key = queue.shift()) {
             try {
               const [type, id] = key.split("-");
-              const { cast, collection, imdb, watch } = await getDetails(type as MediaType, Number(id));
+              const { cast, collection, groups, imdb, watch } = await getDetails(type as MediaType, Number(id));
               // Keep what this list uses, so a big library stays small in storage.
               found[key] =
                 name === "watchlist"
-                  ? { at: Date.now(), cast: [], collection: null, imdb, watch }
-                  : { at: Date.now(), cast, collection, imdb, watch: null };
+                  ? { at: Date.now(), cast: [], collection, groups, imdb, watch }
+                  : { at: Date.now(), cast, collection, groups, imdb, watch: null };
             } catch {
               // counted as failed below; the caller offers a retry
             }

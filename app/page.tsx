@@ -676,8 +676,14 @@ export default function Home() {
   const series = useMemo(() => entries.filter((e) => e.type === "tv"), [entries]);
   const filmLibrary = useLibrary("movie", films, tab === "movie" || tab === "insights");
   const seriesLibrary = useLibrary("tv", series, tab === "tv" || tab === "insights");
-  const watchLibrary = useLibrary("watchlist", watchlist.items, tab === "watchlist");
-  const { franchises, state: franchiseState, retry: retryFranchises } = useFranchises(films, series, filmLibrary, removed.keys, tab === "insights");
+  const watchLibrary = useLibrary("watchlist", watchlist.items, tab === "watchlist" || tab === "insights");
+  const watchFilms = useMemo(() => watchlist.items.filter((i) => i.type === "movie"), [watchlist.items]);
+  const {
+    franchises,
+    find: findFranchise,
+    state: franchiseState,
+    retry: retryFranchises,
+  } = useFranchises({ films, series, library: filmLibrary, watchFilms, watchLibrary, removed: removed.keys, enabled: tab === "insights" });
 
   const push = (layer: Layer) => setLayers((prev) => [...prev, layer]);
   const close = () => setLayers((prev) => prev.slice(0, -1));
@@ -941,7 +947,7 @@ export default function Home() {
           case "actor":
             return <ActorSheet key={`${depth}-${layer.actor.id}`} actor={layer.actor} shelf={shelf} onClose={close} />;
           case "franchise": {
-            const franchise = franchises.find((f) => f.id === layer.id);
+            const franchise = findFranchise(layer.id);
             return (
               franchise && (
                 <FranchiseSheet

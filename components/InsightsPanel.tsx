@@ -70,6 +70,30 @@ function Progress({ label, seen, total }: { label: string; seen: number; total: 
   );
 }
 
+/** Every film and series rated, leaving out any the user removed. */
+function isComplete(f: FranchiseProgress) {
+  const total = f.films.length + f.series.length;
+  return total > 0 && f.seen + f.seenSeries === total;
+}
+
+function FranchiseList({ items, onOpen }: { items: FranchiseProgress[]; onOpen: (f: FranchiseProgress) => void }) {
+  return (
+    <ul className="mt-3 divide-y divide-line">
+      {items.map((f) => (
+        <li key={f.id}>
+          <button type="button" onClick={() => onOpen(f)} className="group w-full py-3 text-left">
+            <span className="mb-2 block truncate text-sm font-medium group-hover:text-accent">{f.name}</span>
+            <span className="flex gap-4">
+              <Progress label="Films" seen={f.seen} total={f.films.length} />
+              {f.series.length > 0 && <Progress label="Series" seen={f.seenSeries} total={f.series.length} />}
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export default function InsightsPanel({
   entries,
   libraries,
@@ -103,8 +127,11 @@ export default function InsightsPanel({
   const failed = libraries.reduce((n, l) => n + l.failed, 0);
 
   const [showOthers, setShowOthers] = useState(false);
-  const featured = franchises.filter((f) => f.featured);
-  const others = franchises.filter((f) => !f.featured);
+  const completed = franchises.filter(isComplete);
+  const ongoing = franchises.filter((f) => !isComplete(f));
+  const featured = ongoing.filter((f) => f.featured);
+  const waiting = ongoing.filter((f) => !f.featured && f.waiting);
+  const others = ongoing.filter((f) => !f.featured && !f.waiting);
 
   return (
     <div className="space-y-10 lg:grid lg:grid-cols-2 lg:gap-10 lg:space-y-0">
@@ -142,23 +169,28 @@ export default function InsightsPanel({
       <section>
         <h2 className="text-lg font-semibold">Franchise progress</h2>
         <p className="mt-1 text-sm text-muted">Films and series you&apos;ve rated from each franchise. Tap one to see what&apos;s left.</p>
-        <ul className="mt-3 divide-y divide-line">
-          {(showOthers ? franchises : featured).map((f) => (
-            <li key={f.id}>
-              <button type="button" onClick={() => onOpenFranchise(f)} className="group w-full py-3 text-left">
-                <span className="mb-2 block truncate text-sm font-medium group-hover:text-accent">{f.name}</span>
-                <span className="flex gap-4">
-                  <Progress label="Films" seen={f.seen} total={f.films.length} />
-                  {f.series.length > 0 && <Progress label="Series" seen={f.seenSeries} total={f.series.length} />}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <FranchiseList items={featured} onOpen={onOpenFranchise} />
+        {waiting.length > 0 && (
+          <div className="mt-6">
+            <h3 className="text-sm font-semibold">
+              From your watchlist <span className="font-normal text-muted">{waiting.length}</span>
+            </h3>
+            <FranchiseList items={waiting} onOpen={onOpenFranchise} />
+          </div>
+        )}
+        {showOthers && <FranchiseList items={others} onOpen={onOpenFranchise} />}
         {others.length > 0 && (
           <button type="button" onClick={() => setShowOthers(!showOthers)} aria-expanded={showOthers} className="py-2 text-sm text-accent">
             {showOthers ? "Show fewer" : `Show ${others.length} more you've started`}
           </button>
+        )}
+        {completed.length > 0 && (
+          <div className="mt-6">
+            <h3 className="text-sm font-semibold">
+              Completed <span className="font-normal text-muted">{completed.length}</span>
+            </h3>
+            <FranchiseList items={completed} onOpen={onOpenFranchise} />
+          </div>
         )}
         {franchiseState === "loading" && <p className="mt-2 text-sm text-muted">Loading franchises…</p>}
         {franchiseState === "partial" && (
