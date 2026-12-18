@@ -13,11 +13,11 @@ import TitleInfo from "@/components/TitleInfo";
 import Stars from "@/components/Stars";
 import { getFacts } from "@/lib/details";
 import { useFranchises } from "@/lib/useFranchises";
-import { useLibrary, type Library } from "@/lib/useLibrary";
+import { useLibrary, type Library, type TitleFile } from "@/lib/useLibrary";
 import { useMyServices } from "@/lib/useMyServices";
 import { useEntries } from "@/lib/useEntries";
 import type { SyncStatus } from "@/lib/useSyncedList";
-import { removedKey, useRemoved } from "@/lib/useRemoved";
+import { useFranchiseEdits } from "@/lib/useFranchiseEdits";
 import { useWatchlist } from "@/lib/useWatchlist";
 import { describeFacts, entryKey, formatDuration, normalizeGroups, outOfTen, type Entry, type MediaType, type CastMember, type SearchResult, type TitleFacts, type WatchItem } from "@/lib/types";
 
@@ -147,12 +147,14 @@ function Tile({
   item,
   rating,
   imdb,
+  banner,
   label,
   onClick,
 }: {
   item: SearchResult | Entry | WatchItem;
   rating?: number;
   imdb?: number | null;
+  banner?: string;
   label?: string;
   onClick: () => void;
 }) {
@@ -162,6 +164,9 @@ function Tile({
     <button type="button" onClick={onClick} className="group min-w-0 text-left transition active:scale-[0.97]">
       <div className="relative aspect-[2/3] overflow-hidden rounded-md border border-line bg-panel transition group-hover:border-accent">
         <Poster src={item.poster} title={item.title} />
+        {banner && (
+          <p className="absolute inset-x-0 top-0 line-clamp-2 bg-accent px-1.5 pt-1 text-center text-xs leading-tight font-semibold text-black border-b-4 border-accent">{banner}</p>
+        )}
         {rating !== undefined ? <Badge rating={rating} /> : label ? <Badge label={label} /> : null}
       </div>
       <p className="mt-1.5 truncate text-sm font-medium">{item.title}</p>
@@ -424,6 +429,7 @@ function WatchlistPanel({
   items: allItems,
   entries,
   library,
+  franchiseNameFor,
   active,
   onAdd,
   onPick,
@@ -432,6 +438,7 @@ function WatchlistPanel({
   items: WatchItem[];
   entries: Entry[];
   library: Library;
+  franchiseNameFor: (key: string, info: TitleFile | undefined) => string | undefined;
   active: boolean;
   onAdd: (item: SearchResult) => void;
   onPick: (item: WatchItem) => void;
@@ -590,7 +597,13 @@ function WatchlistPanel({
                 ) : (
                   <div className={GRID}>
                     {sec.items.map((i) => (
-                      <Tile key={i.key} item={i} imdb={infoOf[i.key]?.imdb} onClick={() => onPick(i)} />
+                      <Tile
+                        key={i.key}
+                        item={i}
+                        imdb={infoOf[i.key]?.imdb}
+                        banner={franchiseNameFor(i.key, infoOf[i.key])}
+                        onClick={() => onPick(i)}
+                      />
                     ))}
                   </div>
                 )}
@@ -608,12 +621,20 @@ function WatchlistPanel({
 
 function WatchlistSheet({
   item,
+  franchises,
+  memberOf,
+  unsynced,
+  onFranchise,
   onWatched,
   onRemove,
   onActor,
   onClose,
 }: {
   item: WatchItem;
+  franchises: { id: string; name: string }[];
+  memberOf: string[]; // franchise ids
+  unsynced: boolean; // franchise changes can't reach Supabase
+  onFranchise: (id: string, on: boolean) => void;
   onActor: (actor: CastMember) => void;
   onWatched: () => void;
   onRemove: () => void;
@@ -627,6 +648,34 @@ function WatchlistSheet({
       </p>
       {describeFacts(item) && <p className="text-sm text-muted">{describeFacts(item)}</p>}
       <TitleInfo type={item.type} id={item.id} onActor={onActor} />
+      {franchises.length > 0 && (
+        <div className="mt-5" role="group" aria-label="Franchises">
+          <p className="text-sm font-semibold">Franchises</p>
+          <p className="mt-0.5 mb-2 text-xs text-muted">
+            Tap to add this to a franchise or take it out.
+            {unsynced && " Changes are only saved on this device for now."}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {franchises.map((f) => {
+              const on = memberOf.includes(f.id);
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => onFranchise(f.id, !on)}
+                  className={`rounded-full border px-3 py-1.5 text-sm ${
+                    on ? "border-accent bg-accent text-black" : "border-line bg-bg text-muted hover:border-accent hover:text-accent"
+                  }`}
+                >
+                  {on ? "✓ " : "+ "}
+                  {f.name}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
       <div className="mt-5 flex flex-col gap-2">
         <button
           type="button"
@@ -653,7 +702,7 @@ function WatchlistSheet({
 export default function Home() {
   const { entries, loaded, status: entriesStatus, save, remove, replaceAll, refresh } = useEntries();
   const watchlist = useWatchlist();
-  const removed = useRemoved();
+  const { edits, status: editStatus, setMember } = useFranchiseEdits();
   const status = worst(entriesStatus, watchlist.status);
   const [tab, setTabState] = useState<TabId>("movie");
   const [syncOpen, setSyncOpen] = useState(false);
@@ -674,16 +723,23 @@ export default function Home() {
 
   const films = useMemo(() => entries.filter((e) => e.type === "movie"), [entries]);
   const series = useMemo(() => entries.filter((e) => e.type === "tv"), [entries]);
-  const filmLibrary = useLibrary("movie", films, tab === "movie" || tab === "insights");
+  // Watchlist titles can also be opened from an actor's page on the other tabs.
+  const usesFranchises = tab === "watchlist" || tab === "insights" || layers.some((l) => l.kind === "watch");
+  const filmLibrary = useLibrary("movie", films, tab === "movie" || usesFranchises);
   const seriesLibrary = useLibrary("tv", series, tab === "tv" || tab === "insights");
-  const watchLibrary = useLibrary("watchlist", watchlist.items, tab === "watchlist" || tab === "insights");
-  const watchFilms = useMemo(() => watchlist.items.filter((i) => i.type === "movie"), [watchlist.items]);
+  const watchLibrary = useLibrary("watchlist", watchlist.items, usesFranchises);
   const {
     franchises,
     find: findFranchise,
+    nameFor: franchiseNameFor,
+    options: franchiseOptions,
+    franchisesOf,
+    isBuiltIn,
     state: franchiseState,
     retry: retryFranchises,
-  } = useFranchises({ films, series, library: filmLibrary, watchFilms, watchLibrary, removed: removed.keys, enabled: tab === "insights" });
+  } = useFranchises({ films, series, library: filmLibrary, watchItems: watchlist.items, watchLibrary, edits, enabled: usesFranchises });
+  const editsUnsynced = editStatus === "error" || editStatus === "offline";
+  const setFranchise = (id: string, t: SearchResult, on: boolean) => setMember(id, t, on, isBuiltIn(id, entryKey(t.type, t.id)));
 
   const push = (layer: Layer) => setLayers((prev) => [...prev, layer]);
   const close = () => setLayers((prev) => prev.slice(0, -1));
@@ -866,6 +922,7 @@ export default function Home() {
         items={watchlist.items}
         entries={entries}
         library={watchLibrary}
+        franchiseNameFor={franchiseNameFor}
         active={tab === "watchlist"}
         onAdd={addToWatchlist}
         onPick={(item) => push({ kind: "watch", item })}
@@ -935,6 +992,10 @@ export default function Home() {
               <WatchlistSheet
                 key={`${depth}-${layer.item.key}`}
                 item={layer.item}
+                franchises={franchiseOptions}
+                memberOf={franchisesOf(layer.item.key, watchLibrary.infoOf[layer.item.key])}
+                unsynced={editsUnsynced}
+                onFranchise={(id, on) => setFranchise(id, toResult(layer.item), on)}
                 onWatched={() => setLayers((prev) => [...prev.slice(0, -1), { kind: "rate", item: toResult(layer.item) }])}
                 onRemove={() => {
                   watchlist.remove(layer.item.key);
@@ -954,8 +1015,8 @@ export default function Home() {
                   key={`${depth}-${layer.id}`}
                   franchise={franchise}
                   shelf={shelf}
-                  unsynced={removed.status === "error" || removed.status === "offline"}
-                  onToggle={(t) => removed.toggle(removedKey(franchise.id, entryKey(t.type, t.id)))}
+                  unsynced={editsUnsynced}
+                  onSet={(t, on) => setFranchise(franchise.id, t, on)}
                   onClose={close}
                 />
               )

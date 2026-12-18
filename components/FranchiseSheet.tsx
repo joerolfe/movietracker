@@ -29,13 +29,13 @@ export default function FranchiseSheet({
   franchise,
   shelf,
   unsynced,
-  onToggle,
+  onSet,
   onClose,
 }: {
   franchise: FranchiseProgress;
   shelf: Shelf;
   unsynced: boolean; // removals can't reach Supabase
-  onToggle: (item: SearchResult) => void;
+  onSet: (item: SearchResult, on: boolean) => void;
   onClose: () => void;
 }) {
   const [picked, setPicked] = useState<(typeof VIEWS)[number]["id"]>("films");
@@ -49,7 +49,7 @@ export default function FranchiseSheet({
   const seen = items.filter(isRated);
   const left = items.filter((t) => !isRated(t));
   const remove: TileAction | undefined = editing
-    ? { text: "Remove", label: (title) => `Remove ${title} from ${franchise.name}`, className: "text-red-400", onClick: onToggle }
+    ? { text: "Remove", label: (title) => `Remove ${title} from ${franchise.name}`, className: "text-red-400", onClick: (t) => onSet(t, false) }
     : undefined;
 
   return (
@@ -111,7 +111,7 @@ export default function FranchiseSheet({
           title="Removed"
           items={removed}
           shelf={shelf}
-          action={{ text: "Put back", label: (title) => `Put ${title} back in ${franchise.name}`, className: "text-accent", onClick: onToggle }}
+          action={{ text: "Put back", label: (title) => `Put ${title} back in ${franchise.name}`, className: "text-accent", onClick: (t) => onSet(t, true) }}
         />
       )}
     </Sheet>
