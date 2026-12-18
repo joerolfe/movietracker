@@ -38,11 +38,13 @@ export default function FranchiseSheet({
   onToggle: (item: SearchResult) => void;
   onClose: () => void;
 }) {
-  const [view, setView] = useState<(typeof VIEWS)[number]["id"]>("films");
+  const [picked, setPicked] = useState<(typeof VIEWS)[number]["id"]>("films");
   const [editing, setEditing] = useState(false);
+  // With no series left, the switch only shows while editing, so they can be put back.
+  const hasSeries = franchise.series.length > 0 || (editing && franchise.removed.some((t) => t.type === "tv"));
+  const view = hasSeries ? picked : "films";
   const items = franchise[view];
   const removed = franchise.removed.filter((t) => VIEWS.some((v) => v.id === view && v.type === t.type));
-  const hasSeries = franchise.series.length > 0 || franchise.removed.some((t) => t.type === "tv");
   const isRated = (t: SearchResult) => shelf.rated.has(entryKey(t.type, t.id));
   const seen = items.filter(isRated);
   const left = items.filter((t) => !isRated(t));
@@ -77,7 +79,7 @@ export default function FranchiseSheet({
             <button
               key={v.id}
               type="button"
-              onClick={() => setView(v.id)}
+              onClick={() => setPicked(v.id)}
               aria-pressed={view === v.id}
               className={`flex-1 rounded-lg border px-4 py-2.5 text-sm font-medium ${
                 view === v.id ? "border-accent bg-accent text-black" : "border-line bg-bg text-muted hover:border-accent hover:text-accent"

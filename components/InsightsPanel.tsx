@@ -149,7 +149,7 @@ export default function InsightsPanel({
                 <span className="mb-2 block truncate text-sm font-medium group-hover:text-accent">{f.name}</span>
                 <span className="flex gap-4">
                   <Progress label="Films" seen={f.seen} total={f.films.length} />
-                  {(f.series.length > 0 || f.removed.some((t) => t.type === "tv")) && <Progress label="Series" seen={f.seenSeries} total={f.series.length} />}
+                  {f.series.length > 0 && <Progress label="Series" seen={f.seenSeries} total={f.series.length} />}
                 </span>
               </button>
             </li>
