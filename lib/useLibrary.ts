@@ -16,7 +16,7 @@ export interface Library {
 
 const WORKERS = 4; // keep well under TMDB's rate limit on a large library
 const DAY = 24 * 60 * 60 * 1000;
-const storageKey = (name: string) => `reel:info:${name}`;
+const storageKey = (name: string) => `reel:details:${name}`;
 
 function readSaved(name: string): Saved {
   try {
@@ -79,8 +79,8 @@ export function useLibrary(
         // A rated title whose IMDb score couldn't be checked isn't kept either, so it's retried next time.
         const complete = Object.entries(found).filter(([, f]) => name === "watchlist" || f.imdb !== undefined);
         localStorage.setItem(storageKey(name), JSON.stringify(Object.fromEntries(complete)));
-        // Earlier versions of this cache; "titles" held IMDb scores out of 5.
-        for (const old of ["cast", "titles"]) localStorage.removeItem(`reel:${old}:${name}`);
+        // Earlier versions of this cache, which can hold IMDb scores out of 5.
+        for (const old of ["cast", "titles", "info"]) localStorage.removeItem(`reel:${old}:${name}`);
       } catch {
         // storage full or unavailable; it's only a cache
       }

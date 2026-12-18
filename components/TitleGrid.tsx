@@ -8,8 +8,24 @@ export interface Shelf {
   onToggleWatchlist: (item: SearchResult) => void;
 }
 
+/** Replaces the watchlist button under every title. */
+export interface TileAction {
+  text: string;
+  label: (title: string) => string; // for screen readers
+  className: string;
+  onClick: (item: SearchResult) => void;
+}
+
 /** Posters with your rating, or a one-tap watchlist button on titles you haven't rated. */
-export default function TitleGrid({ items, shelf }: { items: (SearchResult & { role?: string })[]; shelf: Shelf }) {
+export default function TitleGrid({
+  items,
+  shelf,
+  action,
+}: {
+  items: (SearchResult & { role?: string })[];
+  shelf: Shelf;
+  action?: TileAction;
+}) {
   return (
     <ul className="grid grid-cols-3 gap-3">
       {items.map((item) => {
@@ -33,7 +49,17 @@ export default function TitleGrid({ items, shelf }: { items: (SearchResult & { r
               <p className="mt-1.5 line-clamp-2 text-xs font-medium leading-snug">{item.title}</p>
               <p className="line-clamp-2 text-xs leading-snug text-muted">{[item.year, item.role].filter(Boolean).join(" · ")}</p>
             </button>
-            {!entry && (
+            {action && (
+              <button
+                type="button"
+                onClick={() => action.onClick(item)}
+                aria-label={action.label(item.title)}
+                className={`mt-auto pt-1.5 pb-1 text-left text-xs font-medium ${action.className}`}
+              >
+                {action.text}
+              </button>
+            )}
+            {!action && !entry && (
               <button
                 type="button"
                 onClick={() => shelf.onToggleWatchlist(item)}

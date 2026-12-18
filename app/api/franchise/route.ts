@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { toTitle, type PersonCredit } from "@/lib/credits";
 import { FILM_LISTS, type FilmList } from "@/lib/franchises";
 import { tmdb } from "@/lib/tmdb";
-import type { Franchise } from "@/lib/types";
+import type { Franchise, MediaType } from "@/lib/types";
 
 type Film = Omit<PersonCredit, "media_type">;
 const MAX_PAGES = 10;
@@ -11,6 +11,12 @@ async function collection(id: number, key: string) {
   const data = await tmdb<{ name: string; parts?: Film[] }>(`/collection/${id}`, key);
   if (!data) throw new Error("TMDB returned an error");
   return { name: data.name.replace(/ collection$/i, ""), films: data.parts ?? [] };
+}
+
+async function allPages(page: (n: number) => Promise<{ results: Film[]; total_pages: number }>): Promise<Film[]> {
+  const first = await page(1);
+  const rest = await Promise.all(Array.from({ length: Math.max(0, Math.min(first.total_pages, MAX_PAGES) - 1) }, (_, i) => page(i + 2)));
+  return [first, ...rest].flatMap((p) => p.results);
 }
 
 async function discover(params: Record<string, string>, key: string): Promise<Film[]> {
@@ -25,9 +31,7 @@ async function discover(params: Record<string, string>, key: string): Promise<Fi
     if (!data) throw new Error("TMDB returned an error");
     return data;
   };
-  const first = await page(1);
-  const rest = await Promise.all(Array.from({ length: Math.min(first.total_pages, MAX_PAGES) - 1 }, (_, i) => page(i + 2)));
-  return [first, ...rest].flatMap((p) => p.results);
+  return allPages(page);
 }
 
 /** Features someone directed. Their credits don't give running times, so shorts are dropped via discover. */
@@ -41,15 +45,15 @@ async function directedBy(person: number, key: string): Promise<Film[]> {
   return features.filter((f) => directed.has(f.id));
 }
 
-async function film(id: number, key: string): Promise<Film> {
-  const data = await tmdb<Film>(`/movie/${id}`, key);
+async function single(type: MediaType, id: number, key: string): Promise<Film> {
+  const data = await tmdb<Film>(`/${type}/${id}`, key);
   if (!data) throw new Error("TMDB returned an error");
   return data;
 }
 
 async function fromList(source: FilmList, key: string): Promise<Film[]> {
   const [singles, directed, collections, found] = await Promise.all([
-    Promise.all((source.films ?? []).map((id) => film(id, key))),
+    Promise.all((source.films ?? []).map((id) => single("movie", id, key))),
     source.director ? directedBy(source.director, key) : [],
     Promise.all((source.collections ?? []).map((id) => collection(id, key))),
     source.discover ? discover(source.discover, key) : [],
@@ -62,7 +66,35 @@ async function fromList(source: FilmList, key: string): Promise<Film[]> {
   ].filter((f) => !source.exclude?.includes(f.id));
 }
 
-/** GET /api/franchise?list=mcu or ?collection=10 -> released films in order */
+async function seriesFromList({ series }: FilmList, key: string): Promise<Film[]> {
+  if (!series) return [];
+  const page = async (n: number) => {
+    const data = await tmdb<{ results: Film[]; total_pages: number }>("/discover/tv", key, {
+      sort_by: "first_air_date.asc",
+      ...series.discover,
+      page: String(n),
+    });
+    if (!data) throw new Error("TMDB returned an error");
+    return data;
+  };
+  const [singles, found] = await Promise.all([
+    Promise.all((series.ids ?? []).map((id) => single("tv", id, key))),
+    series.discover ? allPages(page) : [],
+  ]);
+  return [...singles, ...found].filter((s) => !series.exclude?.includes(s.id));
+}
+
+/** Drop duplicates and anything not out yet, and put the oldest first. */
+function released(type: MediaType, titles: Film[]) {
+  const date = (t: Film) => (type === "movie" ? t.release_date : t.first_air_date) ?? "";
+  const today = new Date().toISOString().slice(0, 10);
+  return [...new Map(titles.map((t) => [t.id, t])).values()]
+    .filter((t) => date(t) && date(t) <= today)
+    .sort((a, b) => date(a).localeCompare(date(b)))
+    .map((t) => toTitle(type, t));
+}
+
+/** GET /api/franchise?list=mcu or ?collection=10 -> released films and series in order */
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const list = FILM_LISTS.find((f) => f.id === searchParams.get("list"));
@@ -74,14 +106,10 @@ export async function GET(request: Request) {
   if (!key) return NextResponse.json({ error: "TMDB_API_KEY is not set." }, { status: 500 });
 
   try {
-    const { name, films } = list
-      ? { name: list.name, films: await fromList(list, key) }
-      : await collection(id, key);
-    const today = new Date().toISOString().slice(0, 10);
-    const released = [...new Map(films.map((f) => [f.id, f])).values()]
-      .filter((f) => f.release_date && f.release_date <= today)
-      .sort((a, b) => a.release_date!.localeCompare(b.release_date!));
-    return NextResponse.json({ name, films: released.map((f) => toTitle("movie", f)) } satisfies Franchise);
+    const [{ name, films }, series] = list
+      ? await Promise.all([fromList(list, key).then((films) => ({ name: list.name, films })), seriesFromList(list, key)])
+      : [await collection(id, key), []];
+    return NextResponse.json({ name, films: released("movie", films), series: released("tv", series) } satisfies Franchise);
   } catch {
     return NextResponse.json({ error: "Could not load this franchise." }, { status: 502 });
   }

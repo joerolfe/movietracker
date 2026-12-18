@@ -1,18 +1,58 @@
+"use client";
+
+import { useState } from "react";
 import ProgressBar from "./ProgressBar";
 import Sheet from "./Sheet";
-import TitleGrid, { type Shelf } from "./TitleGrid";
-import { entryKey, type Franchise } from "@/lib/types";
+import TitleGrid, { type Shelf, type TileAction } from "./TitleGrid";
+import { entryKey, type SearchResult } from "@/lib/types";
+import type { FranchiseProgress } from "@/lib/useFranchises";
 
-/** A franchise's films: what's left first, then what you've rated. */
-export default function FranchiseSheet({ franchise, shelf, onClose }: { franchise: Franchise; shelf: Shelf; onClose: () => void }) {
-  const { name, films } = franchise;
-  const isRated = (id: number) => shelf.rated.has(entryKey("movie", id));
-  const seen = films.filter((f) => isRated(f.id));
-  const left = films.filter((f) => !isRated(f.id));
+const VIEWS = [
+  { id: "films", label: "Films", type: "movie" },
+  { id: "series", label: "Series", type: "tv" },
+] as const;
+
+function Section({ title, items, shelf, action }: { title: string; items: SearchResult[]; shelf: Shelf; action?: TileAction }) {
+  if (items.length === 0) return null;
+  return (
+    <section className="mt-6">
+      <h3 className="mb-3 text-sm font-semibold">
+        {title} <span className="font-normal text-muted">{items.length}</span>
+      </h3>
+      <TitleGrid items={items} shelf={shelf} action={action} />
+    </section>
+  );
+}
+
+/** A franchise's films or series: what's left first, then what you've rated. Edit mode takes titles out or puts them back. */
+export default function FranchiseSheet({
+  franchise,
+  shelf,
+  unsynced,
+  onToggle,
+  onClose,
+}: {
+  franchise: FranchiseProgress;
+  shelf: Shelf;
+  unsynced: boolean; // removals can't reach Supabase
+  onToggle: (item: SearchResult) => void;
+  onClose: () => void;
+}) {
+  const [view, setView] = useState<(typeof VIEWS)[number]["id"]>("films");
+  const [editing, setEditing] = useState(false);
+  const items = franchise[view];
+  const removed = franchise.removed.filter((t) => VIEWS.some((v) => v.id === view && v.type === t.type));
+  const hasSeries = franchise.series.length > 0 || franchise.removed.some((t) => t.type === "tv");
+  const isRated = (t: SearchResult) => shelf.rated.has(entryKey(t.type, t.id));
+  const seen = items.filter(isRated);
+  const left = items.filter((t) => !isRated(t));
+  const remove: TileAction | undefined = editing
+    ? { text: "Remove", label: (title) => `Remove ${title} from ${franchise.name}`, className: "text-red-400", onClick: onToggle }
+    : undefined;
 
   return (
     <Sheet
-      label={name}
+      label={franchise.name}
       onClose={onClose}
       footer={
         <button type="button" onClick={onClose} className="w-full rounded-lg border border-line px-4 py-2.5 text-sm hover:border-muted">
@@ -20,26 +60,57 @@ export default function FranchiseSheet({ franchise, shelf, onClose }: { franchis
         </button>
       }
     >
-      <h2 className="text-lg font-semibold leading-tight">{name}</h2>
-      <p className="mt-1 mb-3 text-sm text-muted">
-        {left.length === 0 ? `All ${films.length} films watched` : `${seen.length} of ${films.length} films watched`}
-      </p>
-      <ProgressBar value={seen.length} max={films.length} />
-      {left.length > 0 && (
-        <section className="mt-6">
-          <h3 className="mb-3 text-sm font-semibold">
-            Still to watch <span className="font-normal text-muted">{left.length}</span>
-          </h3>
-          <TitleGrid items={left} shelf={shelf} />
-        </section>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="min-w-0 text-lg font-semibold leading-tight">{franchise.name}</h2>
+        <button
+          type="button"
+          onClick={() => setEditing(!editing)}
+          aria-pressed={editing}
+          className="shrink-0 rounded-lg px-3 py-2 text-sm font-medium text-accent hover:bg-accent/10"
+        >
+          {editing ? "Done" : "Edit"}
+        </button>
+      </div>
+      {hasSeries && (
+        <div role="group" aria-label="Show films or series" className="mt-3 flex gap-2">
+          {VIEWS.map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              onClick={() => setView(v.id)}
+              aria-pressed={view === v.id}
+              className={`flex-1 rounded-lg border px-4 py-2.5 text-sm font-medium ${
+                view === v.id ? "border-accent bg-accent text-black" : "border-line bg-bg text-muted hover:border-accent hover:text-accent"
+              }`}
+            >
+              {v.label}
+            </button>
+          ))}
+        </div>
       )}
-      {seen.length > 0 && (
-        <section className="mt-6">
-          <h3 className="mb-3 text-sm font-semibold">
-            Watched <span className="font-normal text-muted">{seen.length}</span>
-          </h3>
-          <TitleGrid items={seen} shelf={shelf} />
-        </section>
+      <p className="mt-3 mb-3 text-sm text-muted">
+        {items.length === 0
+          ? `You've removed all the ${view}`
+          : left.length === 0
+            ? `All ${items.length} ${view} watched`
+            : `${seen.length} of ${items.length} ${view} watched`}
+      </p>
+      <ProgressBar value={seen.length} max={items.length} />
+      {editing && (
+        <p className="mt-3 text-sm text-muted">
+          Removed titles don&apos;t count towards this franchise. Your ratings and watchlist stay the same.
+          {unsynced && " These changes are only saved on this device for now."}
+        </p>
+      )}
+      <Section title="Still to watch" items={left} shelf={shelf} action={remove} />
+      <Section title="Watched" items={seen} shelf={shelf} action={remove} />
+      {editing && (
+        <Section
+          title="Removed"
+          items={removed}
+          shelf={shelf}
+          action={{ text: "Put back", label: (title) => `Put ${title} back in ${franchise.name}`, className: "text-accent", onClick: onToggle }}
+        />
       )}
     </Sheet>
   );

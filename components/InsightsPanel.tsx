@@ -58,6 +58,18 @@ function CompareList({ title, rows, onOpen }: { title: string; rows: Compared[];
   );
 }
 
+function Progress({ label, seen, total }: { label: string; seen: number; total: number }) {
+  return (
+    <span className="block min-w-0 flex-1">
+      <span className="mb-1.5 flex justify-between gap-2 text-xs text-muted">
+        <span>{label}</span>
+        <span className="tabular-nums">{total === 0 ? "All removed" : seen === total ? `All ${total}` : `${seen} of ${total}`}</span>
+      </span>
+      <ProgressBar value={seen} max={total} />
+    </span>
+  );
+}
+
 export default function InsightsPanel({
   entries,
   libraries,
@@ -129,18 +141,16 @@ export default function InsightsPanel({
 
       <section>
         <h2 className="text-lg font-semibold">Franchise progress</h2>
-        <p className="mt-1 text-sm text-muted">Films you&apos;ve rated from each franchise. Tap one to see what&apos;s left.</p>
+        <p className="mt-1 text-sm text-muted">Films and series you&apos;ve rated from each franchise. Tap one to see what&apos;s left.</p>
         <ul className="mt-3 divide-y divide-line">
           {(showOthers ? franchises : featured).map((f) => (
             <li key={f.id}>
               <button type="button" onClick={() => onOpenFranchise(f)} className="group w-full py-3 text-left">
-                <span className="mb-2 flex items-baseline justify-between gap-3 text-sm">
-                  <span className="min-w-0 truncate font-medium group-hover:text-accent">{f.name}</span>
-                  <span className="shrink-0 tabular-nums text-muted">
-                    {f.seen === f.films.length ? `All ${f.seen} watched` : `${f.seen} of ${f.films.length}`}
-                  </span>
+                <span className="mb-2 block truncate text-sm font-medium group-hover:text-accent">{f.name}</span>
+                <span className="flex gap-4">
+                  <Progress label="Films" seen={f.seen} total={f.films.length} />
+                  {(f.series.length > 0 || f.removed.some((t) => t.type === "tv")) && <Progress label="Series" seen={f.seenSeries} total={f.series.length} />}
                 </span>
-                <ProgressBar value={f.seen} max={f.films.length} />
               </button>
             </li>
           ))}

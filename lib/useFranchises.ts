@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { FILM_LISTS, HIDDEN_COLLECTIONS } from "./franchises";
-import type { Entry, Franchise } from "./types";
+import { entryKey, type Entry, type Franchise, type SearchResult } from "./types";
 import type { Library } from "./useLibrary";
+import { removedKey } from "./useRemoved";
 
 const cache = new Map<string, Promise<Franchise>>();
 
@@ -22,28 +23,30 @@ function load(query: string): Promise<Franchise> {
 
 export interface FranchiseProgress extends Franchise {
   id: string;
-  seen: number;
+  seen: number; // films rated
+  seenSeries: number;
+  removed: SearchResult[]; // taken out by the user, so not in films or series
   featured: boolean;
 }
 
 /**
  * Progress through the featured lists in lib/franchises.ts (always, in that order), then any
- * other series with a rated film: the remaining lists, and TMDB's own collections for films
+ * other series with a rated film or series: the remaining lists, and TMDB's own collections for films
  * no list covers.
  */
-export function useFranchises(films: Entry[], library: Library, enabled: boolean) {
+export function useFranchises(films: Entry[], series: Entry[], library: Library, removed: Set<string>, enabled: boolean) {
   const [loaded, setLoaded] = useState<Record<string, Franchise>>({});
   const [state, setState] = useState<"loading" | "done" | "partial">("loading");
   const [attempt, setAttempt] = useState(0);
 
   // Plain string of what to load, so saving a rating doesn't restart everything.
   const wanted = useMemo(() => {
-    const groups = new Set(films.flatMap((f) => f.groups ?? []).map((g) => g.toLowerCase()));
+    const groups = new Set([...films, ...series].flatMap((f) => f.groups ?? []).map((g) => g.toLowerCase()));
     return JSON.stringify({
       lists: FILM_LISTS.filter((l) => l.featured || (l.group && groups.has(l.group.toLowerCase()))).map((l) => l.id),
       collections: films.map((f) => [f.id, library.infoOf[f.key]?.collection?.id]).filter(([, c]) => c && !HIDDEN_COLLECTIONS.includes(Number(c))),
     });
-  }, [films, library.infoOf]);
+  }, [films, series, library.infoOf]);
 
   useEffect(() => {
     if (!enabled || library.pending) return;
@@ -81,18 +84,33 @@ export function useFranchises(films: Entry[], library: Library, enabled: boolean
 
   const franchises = useMemo(() => {
     const rated = new Set(films.map((f) => f.id));
+    const ratedSeries = new Set(series.map((s) => s.id));
     const order = new Map(FILM_LISTS.filter((l) => l.featured).map((l, i) => [`list=${l.id}`, i]));
     const rank = (id: string) => order.get(id) ?? order.size;
     return Object.entries(loaded)
-      .map(([id, f]): FranchiseProgress => ({
-        ...f,
-        id,
-        seen: f.films.filter((t) => rated.has(t.id)).length,
-        featured: order.has(id),
-      }))
-      .filter((f) => f.featured || (f.seen > 0 && f.films.length > 1))
-      .sort((a, b) => rank(a.id) - rank(b.id) || b.seen - a.seen || a.films.length - b.films.length || a.name.localeCompare(b.name));
-  }, [loaded, films]);
+      // Decided before removals, so a franchise doesn't vanish while you're editing it.
+      .filter(
+        ([id, f]) =>
+          order.has(id) ||
+          (f.films.length + f.series.length > 1 && (f.films.some((t) => rated.has(t.id)) || f.series.some((t) => ratedSeries.has(t.id)))),
+      )
+      .map(([id, f]): FranchiseProgress => {
+        const isRemoved = (t: SearchResult) => removed.has(removedKey(id, entryKey(t.type, t.id)));
+        const keptFilms = f.films.filter((t) => !isRemoved(t));
+        const keptSeries = f.series.filter((t) => !isRemoved(t));
+        return {
+          name: f.name,
+          films: keptFilms,
+          series: keptSeries,
+          removed: [...f.films, ...f.series].filter(isRemoved),
+          id,
+          seen: keptFilms.filter((t) => rated.has(t.id)).length,
+          seenSeries: keptSeries.filter((t) => ratedSeries.has(t.id)).length,
+          featured: order.has(id),
+        };
+      })
+      .sort((a, b) => rank(a.id) - rank(b.id) || b.seen + b.seenSeries - a.seen - a.seenSeries || a.films.length - b.films.length || a.name.localeCompare(b.name));
+  }, [loaded, films, series, removed]);
 
   return { franchises, state, retry: () => setAttempt((n) => n + 1) };
 }

@@ -77,3 +77,22 @@ begin
   alter publication supabase_realtime add table public.movie_entries, public.movie_watchlist;
 exception when duplicate_object then null;
 end $$;
+
+-- Titles taken out of a franchise on the Insights tab. This part also works run on its own.
+create table if not exists public.movie_removed (
+  key text primary key,
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.movie_removed enable row level security;
+
+drop policy if exists "movie: open" on public.movie_removed;
+create policy "movie: open" on public.movie_removed
+  for all to anon, authenticated using (true) with check (true);
+
+do $$
+begin
+  alter publication supabase_realtime add table public.movie_removed;
+exception when duplicate_object then null;
+end $$;

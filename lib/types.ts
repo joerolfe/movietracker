@@ -102,6 +102,7 @@ export interface ActorProfile {
 export interface Franchise {
   name: string;
   films: SearchResult[]; // released films, oldest first
+  series: SearchResult[]; // likewise; empty if there are none
 }
 
 export interface Provider {

@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "./supabase";
 
-export type Table = "entries" | "watchlist";
+export type Table = "entries" | "watchlist" | "removed";
 /**
  * Remote table names are prefixed so the app can share a Supabase project with other apps
  * (the free tier allows two projects). Local cache keys keep the short names.
  */
-const REMOTE: Record<Table, string> = { entries: "movie_entries", watchlist: "movie_watchlist" };
+const REMOTE: Record<Table, string> = { entries: "movie_entries", watchlist: "movie_watchlist", removed: "movie_removed" };
 
 export type SyncStatus = "local" | "syncing" | "synced" | "offline" | "error";
 
@@ -76,7 +76,7 @@ async function flush<T>(table: Table) {
 
 /**
  * A keyed list stored in localStorage and, when Supabase is configured, mirrored to a shared
- * table (`movie_entries` / `movie_watchlist`: `key, data jsonb`). There are no accounts: every
+ * table (`movie_entries`, `movie_watchlist`, `movie_removed`: `key, data jsonb`). There are no accounts: every
  * device reads and writes the same rows. Local state updates instantly; remote writes are
  * queued and retried.
  *

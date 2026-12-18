@@ -19,7 +19,7 @@ Open http://localhost:3000.
 Without Supabase everything is stored in the browser. With it, every device that opens the site shares the same ratings and watchlist. There's no sign-in, so anyone who has the site's URL can see and edit them.
 
 1. Use any Supabase project, including one you already use for another app. A free account allows two projects, and the tables are prefixed `movie_` so they won't clash. Otherwise create one at https://supabase.com.
-2. In **SQL Editor**, paste and run [`supabase/schema.sql`](supabase/schema.sql). It creates the `movie_entries` and `movie_watchlist` tables, lets the site read and write them without signing in, and turns on realtime. It also upgrades tables made by the earlier signed-in version, keeping their rows.
+2. In **SQL Editor**, paste and run [`supabase/schema.sql`](supabase/schema.sql). It creates the `movie_entries`, `movie_watchlist` and `movie_removed` tables, lets the site read and write them without signing in, and turns on realtime. It also upgrades tables made by the earlier signed-in version, keeping their rows.
 3. In **Project Settings → API Keys**, copy the project URL and the publishable key into `.env.local` (and Vercel, as **Config** variables) as `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Never use the secret key here.
 4. Restart `npm run dev`. The top-right button shows **Sync** with a green dot once it's connected. Ratings already saved in a browser are added the first time it syncs.
 
@@ -42,11 +42,11 @@ Edits apply instantly and are queued in `localStorage`, so the app keeps working
 - `lib/imdb.ts` – IMDb ratings from their free daily dataset (personal, non-commercial use only)
 - `components/WhereToWatch.tsx` – UK streaming, free and rental options (change `REGION` in `app/api/details/route.ts` for another country)
 - `components/ActorSheet.tsx`, `app/api/person/route.ts` – an actor's page
-- `components/InsightsPanel.tsx`, `lib/useFranchises.ts`, `app/api/franchise/route.ts` – you vs IMDb and franchise progress; franchise film lists are defined in `lib/franchises.ts`
+- `components/InsightsPanel.tsx`, `lib/useFranchises.ts`, `app/api/franchise/route.ts` – you vs IMDb and franchise progress; franchise film and series lists are defined in `lib/franchises.ts`
 - `lib/useKnownFor.ts`, `app/api/known-for/route.ts` – what each actor is most famous for
 - `components/SyncSheet.tsx` – sync status, sync now, import/export
 - `lib/useSyncedList.ts` – localStorage cache + Supabase mirror with an offline write queue
-- `lib/useEntries.ts`, `lib/useWatchlist.ts` – ratings and watchlist built on `useSyncedList`
+- `lib/useEntries.ts`, `lib/useWatchlist.ts`, `lib/useRemoved.ts` – ratings, watchlist and titles removed from franchises, built on `useSyncedList`
 - `supabase/schema.sql` – tables, open access policies and realtime
 
 ## Storage

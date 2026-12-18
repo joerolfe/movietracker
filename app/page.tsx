@@ -17,6 +17,7 @@ import { useLibrary, type Library } from "@/lib/useLibrary";
 import { useMyServices } from "@/lib/useMyServices";
 import { useEntries } from "@/lib/useEntries";
 import type { SyncStatus } from "@/lib/useSyncedList";
+import { removedKey, useRemoved } from "@/lib/useRemoved";
 import { useWatchlist } from "@/lib/useWatchlist";
 import { describeFacts, entryKey, formatDuration, normalizeGroups, outOfTen, type Entry, type MediaType, type CastMember, type SearchResult, type TitleFacts, type WatchItem } from "@/lib/types";
 
@@ -405,6 +406,13 @@ function TabPanel({
   );
 }
 
+/** Services offered as watchlist filters, named as TMDB names them. */
+const WATCHLIST_SERVICES = [
+  { name: "Disney Plus", label: "Disney+" },
+  { name: "Netflix", label: "Netflix" },
+  { name: "Amazon Prime Video", label: "Prime Video" },
+];
+
 function WatchlistPanel({
   items: allItems,
   entries,
@@ -437,14 +445,15 @@ function WatchlistPanel({
     }
     return map;
   }, [allItems, infoOf]);
-  // Every service that has something on the list, most titles first.
-  const services = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const name of [...servicesOf.values()].flat()) counts.set(name, (counts.get(name) ?? 0) + 1);
-    return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  }, [servicesOf]);
-  // A remembered service with nothing on it right now doesn't filter anything.
-  const picked = useMemo(() => myServices.filter((s) => services.some(([name]) => name === s)), [myServices, services]);
+  const services = useMemo(
+    () => WATCHLIST_SERVICES.map((s) => ({ ...s, count: [...servicesOf.values()].filter((names) => names.includes(s.name)).length })),
+    [servicesOf],
+  );
+  // Nothing is filtered until we know where at least one title is streaming.
+  const picked = useMemo(
+    () => (servicesOf.size ? WATCHLIST_SERVICES.map((s) => s.name).filter((name) => myServices.includes(name)) : []),
+    [myServices, servicesOf],
+  );
   const items = useMemo(
     () => (picked.length ? allItems.filter((i) => servicesOf.get(i.key)?.some((s) => picked.includes(s))) : allItems),
     [allItems, picked, servicesOf],
@@ -519,7 +528,7 @@ function WatchlistPanel({
             )}
           </p>
         </div>
-        {services.length > 0 && (
+        {servicesOf.size > 0 && (
           <div className="mb-6">
             <p className="mb-2 text-sm text-muted">Streaming in the UK on</p>
             <div
@@ -528,20 +537,20 @@ function WatchlistPanel({
               className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
             >
               {[null, ...services].map((s) => {
-                const on = s ? picked.includes(s[0]) : picked.length === 0;
+                const on = s ? picked.includes(s.name) : picked.length === 0;
                 return (
                   <button
-                    key={s?.[0] ?? "__all"}
+                    key={s?.name ?? "__all"}
                     type="button"
                     aria-pressed={on}
                     onClick={() =>
-                      setMyServices(!s ? [] : on ? myServices.filter((n) => n !== s[0]) : [...myServices, s[0]])
+                      setMyServices(!s ? [] : on ? picked.filter((n) => n !== s.name) : [...picked, s.name])
                     }
                     className={`shrink-0 rounded-full border px-3 py-1.5 text-sm ${
                       on ? "border-accent bg-accent text-black" : "border-line bg-panel text-muted hover:border-accent hover:text-accent"
                     }`}
                   >
-                    {s ? `${s[0]} ${s[1]}` : "Anywhere"}
+                    {s ? `${s.label} ${s.count}` : "Anywhere"}
                   </button>
                 );
               })}
@@ -550,7 +559,7 @@ function WatchlistPanel({
           </div>
         )}
         {library.pending && <p className="mb-4 text-sm text-muted">Checking where these are streaming…</p>}
-        {items.length === 0 ? (
+        {allItems.length === 0 ? (
           <div className="rounded-xl border border-dashed border-line px-6 py-16 text-center">
             <p className="font-medium">Your watchlist is empty</p>
             <p className="mt-1 text-sm text-muted">Search above and tap a title to save it for later.</p>
@@ -634,6 +643,7 @@ function WatchlistSheet({
 export default function Home() {
   const { entries, loaded, status: entriesStatus, save, remove, replaceAll, refresh } = useEntries();
   const watchlist = useWatchlist();
+  const removed = useRemoved();
   const status = worst(entriesStatus, watchlist.status);
   const [tab, setTabState] = useState<TabId>("movie");
   const [syncOpen, setSyncOpen] = useState(false);
@@ -657,7 +667,7 @@ export default function Home() {
   const filmLibrary = useLibrary("movie", films, tab === "movie" || tab === "insights");
   const seriesLibrary = useLibrary("tv", series, tab === "tv" || tab === "insights");
   const watchLibrary = useLibrary("watchlist", watchlist.items, tab === "watchlist");
-  const { franchises, state: franchiseState, retry: retryFranchises } = useFranchises(films, filmLibrary, tab === "insights");
+  const { franchises, state: franchiseState, retry: retryFranchises } = useFranchises(films, series, filmLibrary, removed.keys, tab === "insights");
 
   const push = (layer: Layer) => setLayers((prev) => [...prev, layer]);
   const close = () => setLayers((prev) => prev.slice(0, -1));
@@ -922,7 +932,18 @@ export default function Home() {
             return <ActorSheet key={`${depth}-${layer.actor.id}`} actor={layer.actor} shelf={shelf} onClose={close} />;
           case "franchise": {
             const franchise = franchises.find((f) => f.id === layer.id);
-            return franchise && <FranchiseSheet key={`${depth}-${layer.id}`} franchise={franchise} shelf={shelf} onClose={close} />;
+            return (
+              franchise && (
+                <FranchiseSheet
+                  key={`${depth}-${layer.id}`}
+                  franchise={franchise}
+                  shelf={shelf}
+                  unsynced={removed.status === "error" || removed.status === "offline"}
+                  onToggle={(t) => removed.toggle(removedKey(franchise.id, entryKey(t.type, t.id)))}
+                  onClose={close}
+                />
+              )
+            );
           }
         }
       })}
