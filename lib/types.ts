@@ -103,6 +103,7 @@ export interface Franchise {
   name: string;
   films: SearchResult[]; // released films, oldest first
   series: SearchResult[]; // likewise; empty if there are none
+  art: string | null; // wide picture from one of its films
 }
 
 export interface Provider {

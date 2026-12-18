@@ -73,6 +73,7 @@ export interface FilmList {
   discover?: Record<string, string>; // /discover/movie filters
   onlyTitles?: RegExp; // keep only these discover results
   exclude?: number[];
+  art?: number; // film whose picture represents it; otherwise the best known one
   /** TV series, counted separately from films. Live action only; no documentaries or promo shorts. */
   series?: {
     ids?: number[];
@@ -91,7 +92,9 @@ export const FILM_LISTS: FilmList[] = [
     id: "x-men",
     name: "X-Men",
     featured: true,
-    collections: [748, 453993, 448150], films: [340102],
+    collections: [748, 453993, 448150],
+    films: [340102],
+    art: 127585, // Days of Future Past; the best known is Deadpool
     series: { ids: [67195, 69629] }, // Legion, The Gifted
   },
   {
@@ -125,8 +128,8 @@ export const FILM_LISTS: FilmList[] = [
     collections: [556, 125574, 531241, 573436, 225941],
     series: { ids: [4552, 2640, 220102] }, // the 1978 American and Japanese series, Spider-Noir
   },
-  { id: "fast-and-furious", name: "Fast & Furious", featured: true, collections: [9485] },
-  { id: "nolan", name: "Christopher Nolan films", featured: true, director: 525 },
+  { id: "fast-and-furious", name: "Fast & Furious", featured: true, collections: [9485], art: 51497 },
+  { id: "nolan", name: "Christopher Nolan films", featured: true, director: 525, art: 27205 },
   { id: "jurassic-park", name: "Jurassic Park", featured: true, collections: [328] },
   { id: "hunger-games", name: "The Hunger Games", featured: true, collections: [131635, 1701563] },
   {

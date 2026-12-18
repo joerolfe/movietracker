@@ -60,12 +60,12 @@ function CompareList({ title, rows, onOpen }: { title: string; rows: Compared[];
 
 function Progress({ label, seen, total }: { label: string; seen: number; total: number }) {
   return (
-    <span className="block min-w-0 flex-1">
-      <span className="mb-1.5 flex justify-between gap-2 text-xs text-muted">
+    <span className="mt-1.5 block">
+      <span className="mb-1 flex justify-between gap-2 text-[11px] leading-none text-white/80">
         <span>{label}</span>
-        <span className="tabular-nums">{total === 0 ? "All removed" : seen === total ? `All ${total}` : `${seen} of ${total}`}</span>
+        <span className="tabular-nums">{total === 0 ? "All removed" : `${seen} of ${total}`}</span>
       </span>
-      <ProgressBar value={seen} max={total} />
+      <ProgressBar value={seen} max={total} className="bg-white/25" />
     </span>
   );
 }
@@ -78,15 +78,32 @@ function isComplete(f: FranchiseProgress) {
 
 function FranchiseList({ items, onOpen }: { items: FranchiseProgress[]; onOpen: (f: FranchiseProgress) => void }) {
   return (
-    <ul className="mt-3 divide-y divide-line">
+    <ul className="mt-3 grid grid-cols-2 gap-3">
       {items.map((f) => (
         <li key={f.id}>
-          <button type="button" onClick={() => onOpen(f)} className="group w-full py-3 text-left">
-            <span className="mb-2 block truncate text-sm font-medium group-hover:text-accent">{f.name}</span>
-            <span className="flex gap-4">
+          <button
+            type="button"
+            onClick={() => onOpen(f)}
+            className="group relative flex h-40 w-full flex-col justify-end overflow-hidden rounded-xl border border-line bg-panel p-3 text-left transition hover:border-accent active:scale-[0.97]"
+          >
+            {f.art && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={f.art}
+                alt=""
+                loading="lazy"
+                className="absolute inset-0 h-full w-full object-cover transition duration-300 group-hover:scale-105"
+              />
+            )}
+            <span className="absolute inset-0 bg-linear-to-t from-black/95 via-black/55 to-transparent" aria-hidden />
+            <span className="relative block w-full">
+              <span className="line-clamp-2 text-sm font-semibold leading-tight text-white">{f.name}</span>
               <Progress label="Films" seen={f.seen} total={f.films.length} />
               {f.series.length > 0 && <Progress label="Series" seen={f.seenSeries} total={f.series.length} />}
             </span>
+            {isComplete(f) && (
+              <span className="absolute right-2 top-2 rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-black">✓ Complete</span>
+            )}
           </button>
         </li>
       ))}

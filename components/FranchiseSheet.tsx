@@ -62,13 +62,20 @@ export default function FranchiseSheet({
         </button>
       }
     >
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="min-w-0 text-lg font-semibold leading-tight">{franchise.name}</h2>
+      <div className={`relative flex items-end justify-between gap-3 overflow-hidden rounded-xl ${franchise.art ? "h-36 p-3" : ""}`}>
+        {franchise.art && (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={franchise.art} alt="" className="absolute inset-0 h-full w-full object-cover" />
+            <span className="absolute inset-0 bg-linear-to-t from-black/90 via-black/30 to-transparent" aria-hidden />
+          </>
+        )}
+        <h2 className="relative min-w-0 text-xl font-semibold leading-tight">{franchise.name}</h2>
         <button
           type="button"
           onClick={() => setEditing(!editing)}
           aria-pressed={editing}
-          className="shrink-0 rounded-lg px-3 py-2 text-sm font-medium text-accent hover:bg-accent/10"
+          className="relative shrink-0 rounded-lg bg-black/60 px-3 py-2 text-sm font-medium text-accent hover:bg-black/80"
         >
           {editing ? "Done" : "Edit"}
         </button>

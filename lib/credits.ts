@@ -9,6 +9,7 @@ export interface PersonCredit {
   release_date?: string;
   first_air_date?: string;
   poster_path?: string | null;
+  backdrop_path?: string | null;
   character?: string;
   genre_ids?: number[];
   vote_count?: number;

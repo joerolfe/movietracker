@@ -146,6 +146,7 @@ export function useFranchises({
       return {
         id,
         name: f.name,
+        art: f.art,
         films: keptFilms,
         series: keptSeries,
         removed: builtIn.filter(isRemoved),

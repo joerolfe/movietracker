@@ -94,6 +94,13 @@ function released(type: MediaType, titles: Film[]) {
     .map((t) => toTitle(type, t));
 }
 
+/** A wide picture for the franchise: the chosen film's, or the best known one's. */
+function artwork(films: Film[], chosen?: number): string | null {
+  const withArt = films.filter((f) => f.backdrop_path).sort((a, b) => (b.vote_count ?? 0) - (a.vote_count ?? 0));
+  const film = withArt.find((f) => f.id === chosen) ?? withArt[0];
+  return film ? `https://image.tmdb.org/t/p/w780${film.backdrop_path}` : null;
+}
+
 /** GET /api/franchise?list=mcu or ?collection=10 -> released films and series in order */
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -109,7 +116,12 @@ export async function GET(request: Request) {
     const [{ name, films }, series] = list
       ? await Promise.all([fromList(list, key).then((films) => ({ name: list.name, films })), seriesFromList(list, key)])
       : [await collection(id, key), []];
-    return NextResponse.json({ name, films: released("movie", films), series: released("tv", series) } satisfies Franchise);
+    return NextResponse.json({
+      name,
+      films: released("movie", films),
+      series: released("tv", series),
+      art: artwork(films, list?.art),
+    } satisfies Franchise);
   } catch {
     return NextResponse.json({ error: "Could not load this franchise." }, { status: 502 });
   }
