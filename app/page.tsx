@@ -15,6 +15,7 @@ import { getFacts } from "@/lib/details";
 import { useFranchises } from "@/lib/useFranchises";
 import { useLibrary, type Library, type TitleFile } from "@/lib/useLibrary";
 import { useMyServices } from "@/lib/useMyServices";
+import { useSearch } from "@/lib/useSearch";
 import { useEntries } from "@/lib/useEntries";
 import type { SyncStatus } from "@/lib/useSyncedList";
 import { useFranchiseEdits } from "@/lib/useFranchiseEdits";
@@ -178,53 +179,6 @@ function Tile({
       )}
     </button>
   );
-}
-
-function useSearch(query: string, types: MediaType[]) {
-  const [results, setResults] = useState<SearchResult[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const typesKey = types.join(",");
-
-  useEffect(() => {
-    const q = query.trim();
-    if (!q) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- reset when the query is cleared
-      setResults([]);
-      setError(null);
-      setLoading(false);
-      return;
-    }
-    const controller = new AbortController();
-    setLoading(true);
-    const timer = setTimeout(async () => {
-      try {
-        const lists = await Promise.all(
-          typesKey.split(",").map(async (type) => {
-            const res = await fetch(`/api/search?type=${type}&q=${encodeURIComponent(q)}`, {
-              signal: controller.signal,
-            });
-            const data = await res.json();
-            if (!res.ok) throw new Error(data.error ?? "Search failed");
-            return data.results as SearchResult[];
-          }),
-        );
-        setResults(lists.flat());
-        setError(null);
-      } catch (err) {
-        if ((err as Error).name === "AbortError") return;
-        setResults([]);
-        setError((err as Error).message);
-      }
-      setLoading(false);
-    }, 300);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [query, typesKey]);
-
-  return { results, loading, error };
 }
 
 const GRID = "grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6";

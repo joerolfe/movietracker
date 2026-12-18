@@ -104,6 +104,7 @@ export interface Franchise {
   films: SearchResult[]; // released films, oldest first
   series: SearchResult[]; // likewise; empty if there are none
   art: string | null; // wide picture from one of its films
+  sections: { name: string; films: number[] }[]; // film ids; films in none are "other"
 }
 
 export interface Provider {

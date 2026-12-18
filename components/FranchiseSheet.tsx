@@ -6,21 +6,72 @@ import Sheet from "./Sheet";
 import TitleGrid, { type Shelf, type TileAction } from "./TitleGrid";
 import { entryKey, type SearchResult } from "@/lib/types";
 import type { FranchiseProgress } from "@/lib/useFranchises";
+import { useSearch } from "@/lib/useSearch";
 
 const VIEWS = [
   { id: "films", label: "Films", type: "movie" },
   { id: "series", label: "Series", type: "tv" },
 ] as const;
 
-function Section({ title, items, shelf, action }: { title: string; items: SearchResult[]; shelf: Shelf; action?: TileAction }) {
+function Section({
+  title,
+  count,
+  items,
+  shelf,
+  action,
+}: {
+  title: string;
+  count?: string;
+  items: SearchResult[];
+  shelf: Shelf;
+  action?: TileAction;
+}) {
   if (items.length === 0) return null;
   return (
     <section className="mt-6">
       <h3 className="mb-3 text-sm font-semibold">
-        {title} <span className="font-normal text-muted">{items.length}</span>
+        {title} <span className="font-normal text-muted">{count ?? items.length}</span>
       </h3>
       <TitleGrid items={items} shelf={shelf} action={action} />
     </section>
+  );
+}
+
+/** Search for anything to put in the franchise. */
+function AddTitles({ franchise, shelf, onSet }: { franchise: FranchiseProgress; shelf: Shelf; onSet: (item: SearchResult, on: boolean) => void }) {
+  const [query, setQuery] = useState("");
+  const { results, loading, error } = useSearch(query, ["movie", "tv"]);
+  const members = new Set([...franchise.films, ...franchise.series].map((t) => entryKey(t.type, t.id)));
+  return (
+    <div className="mt-3 rounded-xl border border-line bg-bg p-3">
+      <input
+        type="search"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="Search films and series to add…"
+        aria-label={`Search for titles to add to ${franchise.name}`}
+        enterKeyHint="search"
+        autoCorrect="off"
+        autoFocus
+        className="w-full rounded-lg border border-line bg-panel px-3 py-2.5 text-base outline-none placeholder:text-muted focus:border-accent"
+      />
+      {error && <p className="mt-3 text-sm text-red-300">{error}</p>}
+      {loading && <p className="mt-3 text-sm text-muted">Searching…</p>}
+      {!loading && !error && query.trim() && results.length === 0 && <p className="mt-3 text-sm text-muted">No results.</p>}
+      {results.length > 0 && (
+        <div className="mt-3 max-h-96 overflow-y-auto overscroll-contain">
+          <TitleGrid
+            items={results.map((t) => ({ ...t, role: t.type === "tv" ? "Series" : "Film" }))}
+            shelf={shelf}
+            action={(t) =>
+              members.has(entryKey(t.type, t.id))
+                ? { text: "✓ Added", label: (title) => `Take ${title} out of ${franchise.name}`, className: "text-muted", onClick: () => onSet(t, false) }
+                : { text: "+ Add", label: (title) => `Add ${title} to ${franchise.name}`, className: "text-accent", onClick: () => onSet(t, true) }
+            }
+          />
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -40,11 +91,13 @@ export default function FranchiseSheet({
 }) {
   const [picked, setPicked] = useState<(typeof VIEWS)[number]["id"]>("films");
   const [editing, setEditing] = useState(false);
+  const [adding, setAdding] = useState(false);
   // With no series left, the switch only shows while editing, so they can be put back.
   const hasSeries = franchise.series.length > 0 || (editing && franchise.removed.some((t) => t.type === "tv"));
   const view = hasSeries ? picked : "films";
   const items = franchise[view];
   const removed = franchise.removed.filter((t) => VIEWS.some((v) => v.id === view && v.type === t.type));
+  const sections = view === "films" ? franchise.sections : [];
   const isRated = (t: SearchResult) => shelf.rated.has(entryKey(t.type, t.id));
   const seen = items.filter(isRated);
   const left = items.filter((t) => !isRated(t));
@@ -80,6 +133,15 @@ export default function FranchiseSheet({
           {editing ? "Done" : "Edit"}
         </button>
       </div>
+      <button
+        type="button"
+        onClick={() => setAdding(!adding)}
+        aria-expanded={adding}
+        className="mt-3 w-full rounded-lg border border-line px-4 py-2.5 text-sm font-medium text-accent hover:border-accent"
+      >
+        {adding ? "Done adding" : "+ Add a film or series"}
+      </button>
+      {adding && <AddTitles franchise={franchise} shelf={shelf} onSet={onSet} />}
       {hasSeries && (
         <div role="group" aria-label="Show films or series" className="mt-3 flex gap-2">
           {VIEWS.map((v) => (
@@ -111,8 +173,24 @@ export default function FranchiseSheet({
           {unsynced && " These changes are only saved on this device for now."}
         </p>
       )}
-      <Section title="Still to watch" items={left} shelf={shelf} action={remove} />
-      <Section title="Watched" items={seen} shelf={shelf} action={remove} />
+      {sections.length > 0 ? (
+        // In release order, so a timeline reads in sequence; your ratings show which you've seen.
+        sections.map((s) => (
+          <Section
+            key={s.name}
+            title={s.name}
+            count={`${s.films.filter(isRated).length} of ${s.films.length}`}
+            items={s.films}
+            shelf={shelf}
+            action={remove}
+          />
+        ))
+      ) : (
+        <>
+          <Section title="Still to watch" items={left} shelf={shelf} action={remove} />
+          <Section title="Watched" items={seen} shelf={shelf} action={remove} />
+        </>
+      )}
       {editing && (
         <Section
           title="Removed"

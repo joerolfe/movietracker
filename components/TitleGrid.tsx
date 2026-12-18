@@ -20,17 +20,18 @@ export interface TileAction {
 export default function TitleGrid({
   items,
   shelf,
-  action,
+  action: actionFor,
 }: {
   items: (SearchResult & { role?: string })[];
   shelf: Shelf;
-  action?: TileAction;
+  action?: TileAction | ((item: SearchResult) => TileAction);
 }) {
   return (
     <ul className="grid grid-cols-3 gap-3">
       {items.map((item) => {
         const key = entryKey(item.type, item.id);
         const entry = shelf.rated.get(key);
+        const action = typeof actionFor === "function" ? actionFor(item) : actionFor;
         const listed = shelf.listed.has(key);
         return (
           <li key={key} className="flex min-w-0 flex-col">

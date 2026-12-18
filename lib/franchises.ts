@@ -69,6 +69,8 @@ export interface FilmList {
   group?: string;
   collections?: number[];
   films?: number[]; // single films no collection includes
+  /** Splits the films up on the franchise's page, by collection. Films in none go under "Other films". */
+  sections?: { name: string; collections: number[] }[];
   director?: number; // person id; features they directed, not ones they only produced
   discover?: Record<string, string>; // /discover/movie filters
   onlyTitles?: RegExp; // keep only these discover results
@@ -95,6 +97,11 @@ export const FILM_LISTS: FilmList[] = [
     collections: [748, 453993, 448150],
     films: [340102],
     art: 127585, // Days of Future Past; the best known is Deadpool
+    sections: [
+      { name: "Main films", collections: [748] },
+      { name: "Wolverine", collections: [453993] },
+      { name: "Deadpool", collections: [448150] },
+    ],
     series: { ids: [67195, 69629] }, // Legion, The Gifted
   },
   {
@@ -103,6 +110,7 @@ export const FILM_LISTS: FilmList[] = [
     name: "Star Wars",
     featured: true,
     collections: [10],
+    sections: [{ name: "Episodes I–IX", collections: [10] }],
     discover: { with_companies: "1", without_genres: "99,10770" },
     onlyTitles: /star wars|mandalorian/i,
     // Excluded: Young Indiana Jones and Willow, also made by Lucasfilm.
@@ -121,11 +129,17 @@ export const FILM_LISTS: FilmList[] = [
     },
   },
   {
-    // Tobey Maguire, Andrew Garfield, Tom Holland, Spider-Verse, and the 1970s films.
     id: "spider-man",
     name: "Spider-Man",
     featured: true,
     collections: [556, 125574, 531241, 573436, 225941],
+    sections: [
+      { name: "Tobey Maguire", collections: [556] },
+      { name: "Andrew Garfield", collections: [125574] },
+      { name: "Tom Holland", collections: [531241] },
+      { name: "Miles Morales", collections: [573436] },
+      { name: "1970s films", collections: [225941] },
+    ],
     series: { ids: [4552, 2640, 220102] }, // the 1978 American and Japanese series, Spider-Noir
   },
   { id: "fast-and-furious", name: "Fast & Furious", featured: true, collections: [9485], art: 51497 },
@@ -142,6 +156,26 @@ export const FILM_LISTS: FilmList[] = [
     exclude: [39514, 146216, 624479],
     series: { discover: { with_companies: "128064|9993|184898|429", without_genres: "16,99", "vote_count.gte": "100" } },
   },
-  { id: "wizarding-world", name: "Wizarding World", group: "Harry Potter", collections: [1241, 435259], series: { ids: [224377] } },
-  { id: "middle-earth", name: "Middle-earth", group: "Lord of the Rings", collections: [119, 121938], series: { ids: [84773] } },
+  {
+    id: "resident-evil",
+    name: "Resident Evil",
+    collections: [17255, 133352],
+    films: [460458, 1423191], // Welcome to Raccoon City and the 2026 film, each a fresh start
+    sections: [
+      { name: "Main timeline", collections: [17255] },
+      { name: "Animated films", collections: [133352] },
+    ],
+    art: 1576,
+    series: { ids: [108296] },
+  },
+  { id: "wizarding-world", name: "Wizarding World", group: "Harry Potter", collections: [1241, 435259], series: { ids: [224377] },
+    sections: [{ name: "Harry Potter", collections: [1241] }, { name: "Fantastic Beasts", collections: [435259] }] },
+  { id: "middle-earth", name: "Middle-earth", group: "Lord of the Rings", collections: [119, 121938], series: { ids: [84773] },
+    sections: [{ name: "The Lord of the Rings", collections: [119] }, { name: "The Hobbit", collections: [121938] }] },
 ];
+
+/** One franchise per film: a collection that's part of a list above goes by the list's id. */
+export function franchiseHome(id: string): string {
+  const list = FILM_LISTS.find((l) => l.collections?.some((c) => id === `collection=${c}`));
+  return list ? `list=${list.id}` : id;
+}

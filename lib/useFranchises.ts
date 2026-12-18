@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FILM_LISTS, HIDDEN_COLLECTIONS } from "./franchises";
+import { FILM_LISTS, franchiseHome, HIDDEN_COLLECTIONS } from "./franchises";
 import { entryKey, type Entry, type Franchise, type SearchResult, type WatchItem } from "./types";
 import type { Library, TitleFile } from "./useLibrary";
 import { removedKey, type FranchiseEdits } from "./useFranchiseEdits";
@@ -26,7 +26,8 @@ const keyOf = (t: SearchResult) => entryKey(t.type, t.id);
 /** Short enough for a poster: "DC (live action since 2005)" -> "DC". */
 const shortName = (name: string) => name.replace(/ (\(.*\)|films)$/, "");
 
-export interface FranchiseProgress extends Franchise {
+export interface FranchiseProgress extends Omit<Franchise, "sections"> {
+  sections: { name: string; films: SearchResult[] }[]; // empty unless the films split into at least two
   id: string;
   seen: number; // films rated
   seenSeries: number;
@@ -69,7 +70,7 @@ export function useFranchises({
     const ids = new Set<string>();
     for (const f of watchFilms) {
       const info = watchLibrary.infoOf[f.key];
-      if (info?.collection) ids.add(`collection=${info.collection.id}`);
+      if (info?.collection) ids.add(franchiseHome(`collection=${info.collection.id}`));
       for (const l of FILM_LISTS) if (l.group && info?.groups?.includes(l.group)) ids.add(`list=${l.id}`);
     }
     return ids;
@@ -143,10 +144,18 @@ export function useFranchises({
       const ofType = (type: "movie" | "tv") => kept.filter((t) => t.type === type).sort((a, b) => Number(a.year || 9999) - Number(b.year || 9999));
       const keptFilms = ofType("movie");
       const keptSeries = ofType("tv");
+      // Films you added count as "other" unless they belong to a section anyway.
+      const named = f.sections.length ? f.sections : [{ name: "Main films", films: f.films.map((t) => t.id) }];
+      const inNamed = new Set(named.flatMap((s) => s.films));
+      const sections = [
+        ...named.map((s) => ({ name: s.name, films: keptFilms.filter((t) => s.films.includes(t.id)) })),
+        { name: "Other films", films: keptFilms.filter((t) => !inNamed.has(t.id)) },
+      ].filter((s) => s.films.length > 0);
       return {
         id,
         name: f.name,
         art: f.art,
+        sections: sections.length > 1 ? sections : [],
         films: keptFilms,
         series: keptSeries,
         removed: builtIn.filter(isRemoved),

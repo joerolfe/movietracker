@@ -51,19 +51,24 @@ async function single(type: MediaType, id: number, key: string): Promise<Film> {
   return data;
 }
 
-async function fromList(source: FilmList, key: string): Promise<Film[]> {
+async function fromList(source: FilmList, key: string) {
   const [singles, directed, collections, found] = await Promise.all([
     Promise.all((source.films ?? []).map((id) => single("movie", id, key))),
     source.director ? directedBy(source.director, key) : [],
-    Promise.all((source.collections ?? []).map((id) => collection(id, key))),
+    Promise.all((source.collections ?? []).map(async (id) => ({ id, films: (await collection(id, key)).films }))),
     source.discover ? discover(source.discover, key) : [],
   ]);
-  return [
+  const films = [
     ...singles,
     ...directed,
     ...collections.flatMap((c) => c.films),
     ...found.filter((f) => !source.onlyTitles || source.onlyTitles.test(f.title ?? "")),
   ].filter((f) => !source.exclude?.includes(f.id));
+  const sections = (source.sections ?? []).map((s) => ({
+    name: s.name,
+    films: collections.filter((c) => s.collections.includes(c.id)).flatMap((c) => c.films.map((f) => f.id)),
+  }));
+  return { name: source.name, films, sections };
 }
 
 async function seriesFromList({ series }: FilmList, key: string): Promise<Film[]> {
@@ -113,14 +118,15 @@ export async function GET(request: Request) {
   if (!key) return NextResponse.json({ error: "TMDB_API_KEY is not set." }, { status: 500 });
 
   try {
-    const [{ name, films }, series] = list
-      ? await Promise.all([fromList(list, key).then((films) => ({ name: list.name, films })), seriesFromList(list, key)])
-      : [await collection(id, key), []];
+    const [{ name, films, sections }, series] = list
+      ? await Promise.all([fromList(list, key), seriesFromList(list, key)])
+      : [{ ...(await collection(id, key)), sections: [] }, []];
     return NextResponse.json({
       name,
       films: released("movie", films),
       series: released("tv", series),
       art: artwork(films, list?.art),
+      sections,
     } satisfies Franchise);
   } catch {
     return NextResponse.json({ error: "Could not load this franchise." }, { status: 502 });
