@@ -1,10 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import ComingSoon from "./ComingSoon";
 import ProgressBar from "./ProgressBar";
+import type { Shelf } from "./TitleGrid";
 import type { FranchiseProgress } from "@/lib/useFranchises";
 import type { Library } from "@/lib/useLibrary";
-import type { Entry } from "@/lib/types";
+import type { Entry, Upcoming } from "@/lib/types";
 
 const TOP = 5;
 const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toFixed(1)}`;
@@ -119,6 +121,8 @@ export default function InsightsPanel({
   onRetryFranchises,
   onOpenTitle,
   onOpenFranchise,
+  shelf,
+  onOpenUpcoming,
 }: {
   entries: Entry[];
   libraries: Library[];
@@ -127,6 +131,8 @@ export default function InsightsPanel({
   onRetryFranchises: () => void;
   onOpenTitle: (e: Entry) => void;
   onOpenFranchise: (f: FranchiseProgress) => void;
+  shelf: Shelf;
+  onOpenUpcoming: (t: Upcoming) => void;
 }) {
   const infos = libraries.map((l) => l.infoOf);
   const compared = entries
@@ -152,6 +158,7 @@ export default function InsightsPanel({
 
   return (
     <div className="space-y-10 lg:grid lg:grid-cols-2 lg:gap-10 lg:space-y-0">
+      <ComingSoon franchises={franchises} shelf={shelf} onOpen={onOpenUpcoming} />
       <section>
         <h2 className="text-lg font-semibold">You vs IMDb</h2>
         {entries.length === 0 ? (

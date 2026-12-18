@@ -4,12 +4,9 @@ import { useEffect, useState } from "react";
 import ActorPhoto from "./ActorPhoto";
 import Sheet from "./Sheet";
 import TitleGrid, { type Shelf } from "./TitleGrid";
-import { entryKey, type ActorProfile } from "@/lib/types";
+import { longDate, entryKey, type ActorProfile } from "@/lib/types";
 
 const STEP = 30;
-const longDate = (iso: string) =>
-  new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-
 /** Everything an actor has been in, split by whether you've rated it. */
 export default function ActorSheet({
   actor,

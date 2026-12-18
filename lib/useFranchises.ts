@@ -155,6 +155,7 @@ export function useFranchises({
         id,
         name: f.name,
         art: f.art,
+        upcoming: f.upcoming,
         sections: sections.length > 1 ? sections : [],
         films: keptFilms,
         series: keptSeries,

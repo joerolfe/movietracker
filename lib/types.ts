@@ -65,6 +65,10 @@ export function todayISO(): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+/** "2027-05-26" -> "26 May 2027" */
+export const longDate = (iso: string) =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+
 /** Trim, drop empties and case-insensitive duplicates, keeping first-seen casing. */
 export function normalizeGroups(groups: string[]): string[] {
   const seen = new Set<string>();
@@ -99,12 +103,18 @@ export interface ActorProfile {
   credits: ActorCredit[];
 }
 
+/** A title that isn't out yet. */
+export interface Upcoming extends SearchResult {
+  date: string; // YYYY-MM-DD, in the UK if known
+}
+
 export interface Franchise {
   name: string;
   films: SearchResult[]; // released films, oldest first
   series: SearchResult[]; // likewise; empty if there are none
   art: string | null; // wide picture from one of its films
   sections: { name: string; films: number[] }[]; // film ids; films in none are "other"
+  upcoming: Upcoming[]; // soonest first
 }
 
 export interface Provider {

@@ -2,10 +2,14 @@ import { NextResponse } from "next/server";
 import { toTitle, type PersonCredit } from "@/lib/credits";
 import { FILM_LISTS, type FilmList } from "@/lib/franchises";
 import { tmdb } from "@/lib/tmdb";
-import type { Franchise, MediaType } from "@/lib/types";
+import type { Franchise, MediaType, Upcoming } from "@/lib/types";
 
 type Film = Omit<PersonCredit, "media_type">;
 const MAX_PAGES = 10;
+const REGION = "GB"; // release dates are for this country
+
+const today = () => new Date().toISOString().slice(0, 10);
+const dateOf = (type: MediaType, t: Film) => (type === "movie" ? t.release_date : t.first_air_date) ?? "";
 
 async function collection(id: number, key: string) {
   const data = await tmdb<{ name: string; parts?: Film[] }>(`/collection/${id}`, key);
@@ -41,8 +45,19 @@ async function directedBy(person: number, key: string): Promise<Film[]> {
     discover({ with_crew: String(person), without_genres: "99,10770" }, key),
   ]);
   if (!credits) throw new Error("TMDB returned an error");
-  const directed = new Set(credits.crew?.filter((c) => c.job === "Director").map((c) => c.id));
-  return features.filter((f) => directed.has(f.id));
+  const directed = credits.crew?.filter((c) => c.job === "Director") ?? [];
+  const ids = new Set(directed.map((c) => c.id));
+  return [...features.filter((f) => ids.has(f.id)), ...directed.filter((f) => dateOf("movie", f) > today())];
+}
+
+/** Discover's results plus what isn't out yet, which has no votes or running time to filter by. */
+async function withUpcoming(
+  date: "primary_release_date" | "first_air_date",
+  params: Record<string, string>,
+  search: (params: Record<string, string>) => Promise<Film[]>,
+): Promise<Film[]> {
+  const future = { ...params, "vote_count.gte": "0", "with_runtime.gte": "0", [`${date}.gte`]: today() };
+  return (await Promise.all([search(params), search(future)])).flat();
 }
 
 async function single(type: MediaType, id: number, key: string): Promise<Film> {
@@ -56,7 +71,7 @@ async function fromList(source: FilmList, key: string) {
     Promise.all((source.films ?? []).map((id) => single("movie", id, key))),
     source.director ? directedBy(source.director, key) : [],
     Promise.all((source.collections ?? []).map(async (id) => ({ id, films: (await collection(id, key)).films }))),
-    source.discover ? discover(source.discover, key) : [],
+    source.discover ? withUpcoming("primary_release_date", source.discover, (params) => discover(params, key)) : [],
   ]);
   const films = [
     ...singles,
@@ -73,30 +88,59 @@ async function fromList(source: FilmList, key: string) {
 
 async function seriesFromList({ series }: FilmList, key: string): Promise<Film[]> {
   if (!series) return [];
-  const page = async (n: number) => {
-    const data = await tmdb<{ results: Film[]; total_pages: number }>("/discover/tv", key, {
-      sort_by: "first_air_date.asc",
-      ...series.discover,
-      page: String(n),
+  const search = (params: Record<string, string>) =>
+    allPages(async (n) => {
+      const data = await tmdb<{ results: Film[]; total_pages: number }>("/discover/tv", key, {
+        sort_by: "first_air_date.asc",
+        ...params,
+        page: String(n),
+      });
+      if (!data) throw new Error("TMDB returned an error");
+      return data;
     });
-    if (!data) throw new Error("TMDB returned an error");
-    return data;
-  };
   const [singles, found] = await Promise.all([
     Promise.all((series.ids ?? []).map((id) => single("tv", id, key))),
-    series.discover ? allPages(page) : [],
+    series.discover ? withUpcoming("first_air_date", series.discover, search) : [],
   ]);
   return [...singles, ...found].filter((s) => !series.exclude?.includes(s.id));
 }
 
+const unique = (titles: Film[]) => [...new Map(titles.map((t) => [t.id, t])).values()];
+
 /** Drop duplicates and anything not out yet, and put the oldest first. */
 function released(type: MediaType, titles: Film[]) {
-  const date = (t: Film) => (type === "movie" ? t.release_date : t.first_air_date) ?? "";
-  const today = new Date().toISOString().slice(0, 10);
-  return [...new Map(titles.map((t) => [t.id, t])).values()]
-    .filter((t) => date(t) && date(t) <= today)
-    .sort((a, b) => date(a).localeCompare(date(b)))
+  return unique(titles)
+    .filter((t) => dateOf(type, t) && dateOf(type, t) <= today())
+    .sort((a, b) => dateOf(type, a).localeCompare(dateOf(type, b)))
     .map((t) => toTitle(type, t));
+}
+
+/** When a film reaches cinemas here (or streaming, if it skips them). Null if TMDB doesn't say. */
+async function localDate(id: number, key: string): Promise<string | null> {
+  const data = await tmdb<{ results?: { iso_3166_1: string; release_dates: { type: number; release_date: string }[] }[] }>(
+    `/movie/${id}/release_dates`,
+    key,
+  ).catch(() => null);
+  const here = data?.results?.find((r) => r.iso_3166_1 === REGION)?.release_dates ?? [];
+  // Types: 1 premiere, 2 limited, 3 cinema, 4 digital, 5 physical, 6 TV.
+  for (const types of [[3], [2], [4, 6]]) {
+    const [first] = here.filter((d) => types.includes(d.type)).map((d) => d.release_date.slice(0, 10)).sort();
+    if (first) return first;
+  }
+  return null;
+}
+
+/** Titles with a release date still to come, soonest first. */
+async function upcoming(films: Film[], series: Film[], key: string): Promise<Upcoming[]> {
+  const future = (type: MediaType, titles: Film[]) => unique(titles).filter((t) => dateOf(type, t) > today());
+  const dated = await Promise.all([
+    ...future("movie", films).map(async (f) => {
+      const here = await localDate(f.id, key);
+      return { ...toTitle("movie", f), date: here && here > today() ? here : dateOf("movie", f) };
+    }),
+    ...future("tv", series).map((t) => ({ ...toTitle("tv", t), date: dateOf("tv", t) })),
+  ]);
+  return dated.sort((a, b) => a.date.localeCompare(b.date));
 }
 
 /** A wide picture for the franchise: the chosen film's, or the best known one's. */
@@ -106,7 +150,7 @@ function artwork(films: Film[], chosen?: number): string | null {
   return film ? `https://image.tmdb.org/t/p/w780${film.backdrop_path}` : null;
 }
 
-/** GET /api/franchise?list=mcu or ?collection=10 -> released films and series in order */
+/** GET /api/franchise?list=mcu or ?collection=10 -> its films and series in order, and what's coming */
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const list = FILM_LISTS.find((f) => f.id === searchParams.get("list"));
@@ -127,6 +171,7 @@ export async function GET(request: Request) {
       series: released("tv", series),
       art: artwork(films, list?.art),
       sections,
+      upcoming: await upcoming(films, series, key),
     } satisfies Franchise);
   } catch {
     return NextResponse.json({ error: "Could not load this franchise." }, { status: 502 });

@@ -20,7 +20,7 @@ import { useEntries } from "@/lib/useEntries";
 import type { SyncStatus } from "@/lib/useSyncedList";
 import { useFranchiseEdits } from "@/lib/useFranchiseEdits";
 import { useWatchlist } from "@/lib/useWatchlist";
-import { describeFacts, entryKey, formatDuration, normalizeGroups, outOfTen, type Entry, type MediaType, type CastMember, type SearchResult, type TitleFacts, type WatchItem } from "@/lib/types";
+import { describeFacts, entryKey, formatDuration, longDate, normalizeGroups, outOfTen, type Entry, type MediaType, type CastMember, type SearchResult, type TitleFacts, type WatchItem } from "@/lib/types";
 
 type Sort = "recent" | "highest" | "lowest" | "az";
 
@@ -34,7 +34,7 @@ type TabId = MediaType | "watchlist" | "insights";
 /** Sheets open on top of each other (title → actor → title); closing one returns to the last. */
 type Layer =
   | { kind: "rate"; item: SearchResult }
-  | { kind: "watch"; item: WatchItem }
+  | { kind: "watch"; item: WatchItem; date?: string } // date: not out until then
   | { kind: "actor"; actor: Pick<CastMember, "id" | "name" | "photo"> }
   | { kind: "franchise"; id: string };
 
@@ -658,6 +658,9 @@ function WatchlistPanel({
 
 function WatchlistSheet({
   item,
+  date,
+  listed,
+  onAdd,
   franchises,
   memberOf,
   unsynced,
@@ -668,6 +671,9 @@ function WatchlistSheet({
   onClose,
 }: {
   item: WatchItem;
+  date?: string; // set when it isn't out yet
+  listed: boolean;
+  onAdd: () => void;
   franchises: { id: string; name: string }[];
   memberOf: string[]; // franchise ids
   unsynced: boolean; // franchise changes can't reach Supabase
@@ -684,6 +690,7 @@ function WatchlistSheet({
         {item.year || "—"} · {item.type === "movie" ? "Film" : "TV series"}
       </p>
       {describeFacts(item) && <p className="text-sm text-muted">{describeFacts(item)}</p>}
+      {date && <p className="mt-1 text-sm font-medium text-accent">Out {longDate(date)}</p>}
       <TitleInfo type={item.type} id={item.id} onActor={onActor} />
       {franchises.length > 0 && (
         <div className="mt-5" role="group" aria-label="Franchises">
@@ -714,20 +721,32 @@ function WatchlistSheet({
         </div>
       )}
       <div className="mt-5 flex flex-col gap-2">
-        <button
-          type="button"
-          onClick={onWatched}
-          className="rounded-lg bg-accent px-4 py-3 text-sm font-semibold text-black hover:brightness-110"
-        >
-          Watched it — rate &amp; review
-        </button>
-        <button
-          type="button"
-          onClick={onRemove}
-          className="rounded-lg border border-line px-4 py-3 text-sm text-red-400 hover:bg-red-400/10"
-        >
-          Remove from watchlist
-        </button>
+        {!date && (
+          <button
+            type="button"
+            onClick={onWatched}
+            className="rounded-lg bg-accent px-4 py-3 text-sm font-semibold text-black hover:brightness-110"
+          >
+            Watched it — rate &amp; review
+          </button>
+        )}
+        {listed ? (
+          <button
+            type="button"
+            onClick={onRemove}
+            className="rounded-lg border border-line px-4 py-3 text-sm text-red-400 hover:bg-red-400/10"
+          >
+            Remove from watchlist
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onAdd}
+            className="rounded-lg bg-accent px-4 py-3 text-sm font-semibold text-black hover:brightness-110"
+          >
+            Add to watchlist
+          </button>
+        )}
         <button type="button" onClick={onClose} className="rounded-lg px-4 py-2.5 text-sm text-muted hover:text-[#e6edf3]">
           Cancel
         </button>
@@ -988,6 +1007,8 @@ export default function Home() {
           onRetryFranchises={retryFranchises}
           onOpenTitle={(e) => push({ kind: "rate", item: toResult(e) })}
           onOpenFranchise={(f) => push({ kind: "franchise", id: f.id })}
+          shelf={shelf}
+          onOpenUpcoming={(t) => push({ kind: "watch", item: toWatchItem(t), date: t.date })}
         />
       )}
 
@@ -1031,7 +1052,10 @@ export default function Home() {
               <WatchlistSheet
                 key={`${depth}-${layer.item.key}`}
                 item={layer.item}
-                franchises={franchiseOptions}
+                date={layer.date}
+                listed={shelf.listed.has(layer.item.key)}
+                onAdd={() => addToWatchlist(toResult(layer.item))}
+                franchises={shelf.listed.has(layer.item.key) ? franchiseOptions : []}
                 memberOf={franchisesOf(layer.item.key, watchLibrary.infoOf[layer.item.key])}
                 unsynced={editsUnsynced}
                 onFranchise={(id, on) => setFranchise(id, toResult(layer.item), on)}
