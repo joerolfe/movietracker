@@ -23,6 +23,7 @@ export const FRANCHISES: FranchiseRule[] = [
   },
   {
     group: "DC",
+    collections: [/^joker collection$/i], // TMDB doesn't credit DC on Folie à Deux
     companies: [/^dc (entertainment|studios|films|comics)$/i],
     keywords: [/^dc extended universe$/i, /^dc comics$/i],
   },
@@ -133,6 +134,7 @@ export const FILM_LISTS: FilmList[] = [
     id: "dc",
     name: "DC (live action since 2005)",
     group: "DC",
+    films: [889737], // Joker: Folie à Deux, which TMDB doesn't credit to DC
     discover: { with_companies: "128064|9993|184898|429", without_genres: "16,99,10770", "vote_count.gte": "150" },
     exclude: [39514, 146216, 624479],
     series: { discover: { with_companies: "128064|9993|184898|429", without_genres: "16,99", "vote_count.gte": "100" } },
