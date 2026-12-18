@@ -234,6 +234,13 @@ export function useFranchises({
     [franchisesOf, options],
   );
 
+  /** Whether a title is in any franchise. Undefined until that's known. */
+  const inSeries = useCallback(
+    (key: string, info: TitleFile | undefined): boolean | undefined =>
+      options.length === 0 || !info ? undefined : franchisesOf(key, info).length > 0,
+    [franchisesOf, options],
+  );
+
   /** Whether a franchise has a title without the user adding it. */
   const isBuiltIn = useCallback(
     (id: string, key: string) => [...(loaded[id]?.films ?? []), ...(loaded[id]?.series ?? [])].some((t) => keyOf(t) === key),
@@ -245,6 +252,7 @@ export function useFranchises({
     options,
     franchisesOf,
     nameFor,
+    inSeries,
     isBuiltIn,
     find: (id: string) => all.find((f) => f.id === id),
     state,

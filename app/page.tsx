@@ -430,6 +430,7 @@ function WatchlistPanel({
   entries,
   library,
   franchiseNameFor,
+  inSeries,
   active,
   onAdd,
   onPick,
@@ -439,6 +440,7 @@ function WatchlistPanel({
   entries: Entry[];
   library: Library;
   franchiseNameFor: (key: string, info: TitleFile | undefined) => string | undefined;
+  inSeries: (key: string, info: TitleFile | undefined) => boolean | undefined;
   active: boolean;
   onAdd: (item: SearchResult) => void;
   onPick: (item: WatchItem) => void;
@@ -468,9 +470,21 @@ function WatchlistPanel({
     () => (servicesOf.size ? WATCHLIST_SERVICES.map((s) => s.name).filter((name) => myServices.includes(name)) : []),
     [myServices, servicesOf],
   );
+  // Films that stand alone. Null until we know which ones do.
+  const standalone = useMemo(() => {
+    const known = allItems.filter((i) => i.type === "movie" && inSeries(i.key, infoOf[i.key]) !== undefined);
+    return known.length ? new Set(known.filter((i) => !inSeries(i.key, infoOf[i.key])).map((i) => i.key)) : null;
+  }, [allItems, infoOf, inSeries]);
+  const [onlyStandalone, setOnlyStandalone] = useState(false);
+  const filterStandalone = onlyStandalone && standalone !== null;
   const items = useMemo(
-    () => (picked.length ? allItems.filter((i) => servicesOf.get(i.key)?.some((s) => picked.includes(s))) : allItems),
-    [allItems, picked, servicesOf],
+    () =>
+      allItems.filter(
+        (i) =>
+          (!picked.length || servicesOf.get(i.key)?.some((s) => picked.includes(s))) &&
+          (!filterStandalone || standalone?.has(i.key)),
+      ),
+    [allItems, picked, servicesOf, filterStandalone, standalone],
   );
   const minutesOf = useMinutesOf(items);
 
@@ -572,6 +586,18 @@ function WatchlistPanel({
             <p className="mt-2 text-xs text-muted">Data from JustWatch</p>
           </div>
         )}
+        {standalone && (
+          <button
+            type="button"
+            aria-pressed={filterStandalone}
+            onClick={() => setOnlyStandalone(!onlyStandalone)}
+            className={`mb-6 rounded-full border px-3 py-1.5 text-sm ${
+              filterStandalone ? "border-accent bg-accent text-black" : "border-line bg-panel text-muted hover:border-accent hover:text-accent"
+            }`}
+          >
+            Films not in a series {standalone.size}
+          </button>
+        )}
         {library.pending && <p className="mb-4 text-sm text-muted">Checking ratings and where these are streaming…</p>}
         {allItems.length === 0 ? (
           <div className="rounded-xl border border-dashed border-line px-6 py-16 text-center">
@@ -580,7 +606,7 @@ function WatchlistPanel({
           </div>
         ) : (
           <div className="space-y-8">
-            {sections.map((sec) => (
+            {sections.filter((sec) => !filterStandalone || sec.type === "movie").map((sec) => (
               <div key={sec.type}>
                 <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">
                   {sec.label} <span className="ml-1 font-normal opacity-70">{sec.items.length}</span>
@@ -592,7 +618,7 @@ function WatchlistPanel({
                 </h2>
                 {sec.items.length === 0 ? (
                   <p className="text-sm text-muted">
-                    No {sec.type === "movie" ? "films" : "TV series"} {picked.length ? "on those services" : "on your watchlist yet"}.
+                    No {sec.type === "movie" ? "films" : "TV series"} {picked.length || filterStandalone ? "match those filters" : "on your watchlist yet"}.
                   </p>
                 ) : (
                   <div className={GRID}>
@@ -732,6 +758,7 @@ export default function Home() {
     franchises,
     find: findFranchise,
     nameFor: franchiseNameFor,
+    inSeries,
     options: franchiseOptions,
     franchisesOf,
     isBuiltIn,
@@ -923,6 +950,7 @@ export default function Home() {
         entries={entries}
         library={watchLibrary}
         franchiseNameFor={franchiseNameFor}
+        inSeries={inSeries}
         active={tab === "watchlist"}
         onAdd={addToWatchlist}
         onPick={(item) => push({ kind: "watch", item })}
