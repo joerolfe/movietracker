@@ -1,31 +1,38 @@
-import type { MediaType, TitleFacts } from "./types";
+import type { CastMember, MediaType, TitleFacts } from "./types";
 
 export interface Details extends TitleFacts {
   groups: string[];
+  overview: string;
+  cast: CastMember[];
+  wikidataId?: string;
 }
 
-/** Client helper for /api/details: franchise suggestions plus episode count and total duration. */
-export async function fetchDetails(type: MediaType, id: number, signal?: AbortSignal): Promise<Details> {
-  const res = await fetch(`/api/details?type=${type}&id=${id}`, { signal });
-  if (!res.ok) return { groups: [] };
-  const data = (await res.json()) as Partial<Details>;
-  return { ...data, groups: data.groups ?? [] };
-}
+const cache = new Map<string, Promise<Details>>();
 
-const factsCache = new Map<string, Promise<TitleFacts>>();
-
-/** Episodes / duration for a title, fetched once per page load and shared by every tile. */
-export function getFacts(type: MediaType, id: number): Promise<TitleFacts> {
+/**
+ * Everything /api/details knows about a title: franchise suggestions, description, cast,
+ * episode count and duration. Fetched once per page load and shared; rejects on failure,
+ * after which the next call tries again.
+ */
+export function getDetails(type: MediaType, id: number): Promise<Details> {
   const key = `${type}-${id}`;
-  let hit = factsCache.get(key);
+  let hit = cache.get(key);
   if (!hit) {
-    hit = fetchDetails(type, id)
-      .then(({ minutes, episodes, seasons }) => ({ minutes, episodes, seasons }))
-      .catch(() => {
-        factsCache.delete(key); // allow a retry later
-        return {};
-      });
-    factsCache.set(key, hit);
+    hit = fetch(`/api/details?type=${type}&id=${id}`).then(async (res) => {
+      if (!res.ok) throw new Error("Could not load details");
+      const data = (await res.json()) as Partial<Details>;
+      return { ...data, groups: data.groups ?? [], overview: data.overview ?? "", cast: data.cast ?? [] };
+    });
+    hit.catch(() => cache.delete(key));
+    cache.set(key, hit);
   }
   return hit;
+}
+
+/** Episodes / duration only; empty when they can't be loaded. */
+export function getFacts(type: MediaType, id: number): Promise<TitleFacts> {
+  return getDetails(type, id).then(
+    ({ minutes, episodes, seasons }) => ({ minutes, episodes, seasons }),
+    () => ({}),
+  );
 }

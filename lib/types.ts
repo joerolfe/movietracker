@@ -68,6 +68,19 @@ export function normalizeGroups(groups: string[]): string[] {
   return out;
 }
 
+export interface CastMember {
+  id: number; // TMDB person id
+  name: string;
+  role: string; // character name(s), "" when unknown
+  photo: string | null;
+}
+
+/** Plot section of a title's Wikipedia article. `blocks` is empty when there isn't one. */
+export interface PlotSummary {
+  blocks: { heading: boolean; text: string }[];
+  url: string | null;
+}
+
 export interface TitleFacts {
   minutes?: number;
   episodes?: number;

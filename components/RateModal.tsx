@@ -3,7 +3,8 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import Sheet from "./Sheet";
 import Stars from "./Stars";
-import { fetchDetails } from "@/lib/details";
+import TitleInfo from "./TitleInfo";
+import { getDetails } from "@/lib/details";
 import {
   describeFacts,
   entryKey,
@@ -43,15 +44,18 @@ export default function RateModal({ item, existing, allGroups, onSave, onRemove,
 
   // Auto-detect franchises. New entries get them pre-ticked; existing ones only see them as suggestions.
   useEffect(() => {
-    const controller = new AbortController();
-    fetchDetails(item.type, item.id, controller.signal)
+    let cancelled = false;
+    getDetails(item.type, item.id)
       .then(({ groups: found, minutes, episodes, seasons }) => {
+        if (cancelled) return;
         setDetected(found);
         setFacts((prev) => ({ minutes: minutes ?? prev.minutes, episodes: episodes ?? prev.episodes, seasons: seasons ?? prev.seasons }));
         if (isNew && found.length) setGroups((prev) => normalizeGroups([...prev, ...found]));
       })
       .catch(() => {});
-    return () => controller.abort();
+    return () => {
+      cancelled = true;
+    };
   }, [item.type, item.id, isNew]);
 
   const set = (value: number) => {
@@ -147,6 +151,8 @@ export default function RateModal({ item, existing, allGroups, onSave, onRemove,
         </div>
       </div>
 
+      <TitleInfo key={entryKey(item.type, item.id)} type={item.type} id={item.id} overview={item.overview} />
+
       <div className="mt-5 space-y-4">
         <div className="flex items-center gap-3">
           <button type="button" className={stepBtn} onClick={() => set(rating - 0.1)}>
@@ -161,7 +167,7 @@ export default function RateModal({ item, existing, allGroups, onSave, onRemove,
             onChange={(e) => set(parseFloat(e.target.value))}
             aria-label="Rating slider"
             className="range min-w-0 flex-1 cursor-pointer"
-              style={{ "--pct": `${rating * 20}%` } as CSSProperties}
+            style={{ "--pct": `${rating * 20}%` } as CSSProperties}
           />
           <button type="button" className={stepBtn} onClick={() => set(rating + 0.1)}>
             +0.1

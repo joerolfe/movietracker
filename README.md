@@ -35,6 +35,10 @@ Edits apply instantly and are queued in `localStorage`, so the app keeps working
 - `components/Stars.tsx` – five stars with fractional fill
 - `lib/types.ts` – `Entry` / `SearchResult` types and rating helpers
 - `components/Sheet.tsx` – bottom sheet on phones / dialog on desktop, with a pinned footer
+- `components/TitleInfo.tsx` – description and cast, shown when a title is opened
+- `components/PlotSummary.tsx`, `lib/summary.ts` – full plot from Wikipedia, loaded when asked for
+- `components/ActorFilter.tsx` – actor filter on the Films and TV series tabs
+- `lib/useLibraryCast.ts` – loads and caches the cast of every rated title for the filter
 - `components/SyncSheet.tsx` – sync status, sync now, import/export
 - `lib/useSyncedList.ts` – localStorage cache + Supabase mirror with an offline write queue
 - `lib/useEntries.ts`, `lib/useWatchlist.ts` – ratings and watchlist built on `useSyncedList`

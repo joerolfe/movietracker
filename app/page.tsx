@@ -1,15 +1,18 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import ActorFilter from "@/components/ActorFilter";
 import RateModal from "@/components/RateModal";
 import Sheet from "@/components/Sheet";
 import SyncSheet, { STATUS_DOT, STATUS_TEXT } from "@/components/SyncSheet";
+import TitleInfo from "@/components/TitleInfo";
 import Stars from "@/components/Stars";
-import { fetchDetails, getFacts } from "@/lib/details";
+import { getFacts } from "@/lib/details";
+import { useLibraryCast } from "@/lib/useLibraryCast";
 import { useEntries } from "@/lib/useEntries";
 import type { SyncStatus } from "@/lib/useSyncedList";
 import { useWatchlist } from "@/lib/useWatchlist";
-import { describeFacts, entryKey, formatDuration, normalizeGroups, type Entry, type MediaType, type SearchResult, type TitleFacts, type WatchItem } from "@/lib/types";
+import { describeFacts, entryKey, formatDuration, normalizeGroups, type Entry, type MediaType, type CastMember, type SearchResult, type TitleFacts, type WatchItem } from "@/lib/types";
 
 type Sort = "recent" | "highest" | "lowest" | "az";
 
@@ -209,6 +212,7 @@ function TabPanel({
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort>("recent");
   const [group, setGroup] = useState<string | null>(null);
+  const [pickedActors, setPickedActors] = useState<CastMember[]>([]);
   const { results, loading, error } = useSearch(query, [type]);
   const label = type === "movie" ? "films" : "TV series";
 
@@ -217,12 +221,20 @@ function TabPanel({
   const groups = useMemo(() => normalizeGroups(allEntries.flatMap((e) => e.groups ?? [])).sort((a, b) => a.localeCompare(b)), [allEntries]);
   // If the active group disappears (last entry removed/edited), fall back to All.
   const activeGroup = group && groups.some((g) => g.toLowerCase() === group.toLowerCase()) ? group : null;
+  const { castOf, pending: castPending, failed: castFailed, retry: retryCast } = useLibraryCast(type, allEntries, active);
+  // Likewise drop actors who are no longer in any rated title.
+  const actors = useMemo(
+    () => pickedActors.filter((a) => allEntries.some((e) => castOf[e.key]?.some((c) => c.id === a.id))),
+    [pickedActors, allEntries, castOf],
+  );
   const entries = useMemo(
     () =>
-      activeGroup
-        ? allEntries.filter((e) => e.groups?.some((g) => g.toLowerCase() === activeGroup.toLowerCase()))
-        : allEntries,
-    [allEntries, activeGroup],
+      allEntries.filter(
+        (e) =>
+          (!activeGroup || e.groups?.some((g) => g.toLowerCase() === activeGroup.toLowerCase())) &&
+          actors.every((a) => castOf[e.key]?.some((c) => c.id === a.id)),
+      ),
+    [allEntries, activeGroup, actors, castOf],
   );
 
   const sorted = useMemo(() => {
@@ -330,7 +342,32 @@ function TabPanel({
           </div>
         )}
 
-        {entries.length === 0 ? (
+        {allEntries.length > 0 && (
+          <ActorFilter
+            casts={entries.map((e) => castOf[e.key] ?? [])}
+            selected={actors}
+            onChange={setPickedActors}
+            pending={castPending}
+            failed={castFailed}
+            onRetry={retryCast}
+          />
+        )}
+
+        {allEntries.length > 0 && entries.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-line px-6 py-12 text-center">
+            <p className="font-medium">No {label} match these filters</p>
+            <button
+              type="button"
+              onClick={() => {
+                setGroup(null);
+                setPickedActors([]);
+              }}
+              className="mt-3 rounded-lg border border-line px-4 py-2.5 text-sm hover:border-accent hover:text-accent"
+            >
+              Clear filters
+            </button>
+          </div>
+        ) : entries.length === 0 ? (
           <div className="rounded-xl border border-dashed border-line px-6 py-16 text-center">
             <Stars rating={0} size={28} />
             <p className="mt-4 font-medium">Nothing rated yet</p>
@@ -492,6 +529,7 @@ function WatchlistSheet({
         {item.year || "—"} · {item.type === "movie" ? "Film" : "TV series"}
       </p>
       {describeFacts(item) && <p className="text-sm text-muted">{describeFacts(item)}</p>}
+      <TitleInfo type={item.type} id={item.id} />
       <div className="mt-5 flex flex-col gap-2">
         <button
           type="button"
@@ -707,7 +745,7 @@ export default function Home() {
           };
           watchlist.add(base);
           // Fill in episodes / duration once TMDB answers.
-          const { minutes, episodes, seasons } = await fetchDetails(r.type, r.id).catch(() => ({ groups: [] }) as Awaited<ReturnType<typeof fetchDetails>>);
+          const { minutes, episodes, seasons } = await getFacts(r.type, r.id);
           if (minutes || episodes || seasons) watchlist.update(base.key, { minutes, episodes, seasons });
         }}
         onPick={setPicked}
