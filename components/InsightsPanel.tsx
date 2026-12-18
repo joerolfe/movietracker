@@ -44,7 +44,7 @@ function CompareList({ title, rows, onOpen }: { title: string; rows: Compared[];
                   You <span className="text-star">★ {entry.rating.toFixed(1)}</span> · IMDb {imdb.toFixed(1)}
                 </span>
               </span>
-              <span className="text-sm font-semibold tabular-nums">{signed(diff)}</span>
+              <span className="text-sm font-semibold tabular-nums">{diff === 0 ? "Same" : signed(diff)}</span>
             </button>
           </li>
         ))}
@@ -97,7 +97,7 @@ export default function InsightsPanel({
   const average = useMemo(() => compared.reduce((s, c) => s + c.diff, 0) / (compared.length || 1), [compared]);
   const higher = compared.filter((c) => c.diff > 0);
   const lower = compared.filter((c) => c.diff < 0).reverse();
-  const same = compared.length - higher.length - lower.length;
+  const same = compared.filter((c) => c.diff === 0); // both scores have one decimal, so this is an exact match
 
   const pending = libraries.some((l) => l.pending);
   const failed = libraries.reduce((n, l) => n + l.failed, 0);
@@ -120,11 +120,11 @@ export default function InsightsPanel({
           <>
             <p className="mt-1 text-sm text-muted">
               {verdict(average)}, across {compared.length} {compared.length === 1 ? "title" : "titles"}.
-              {same > 0 && ` You agreed exactly on ${same}.`}
             </p>
             <div className="mt-5 space-y-6">
               <CompareList title="You liked more" rows={higher} onOpen={onOpenTitle} />
               <CompareList title="You liked less" rows={lower} onOpen={onOpenTitle} />
+              <CompareList title="You agreed" rows={same} onOpen={onOpenTitle} />
             </div>
             <p className="mt-3 text-xs text-muted">Information courtesy of IMDb (imdb.com). Used with permission.</p>
           </>

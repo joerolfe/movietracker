@@ -146,11 +146,13 @@ function useFacts(item: SearchResult | Entry | WatchItem): TitleFacts {
 function Tile({
   item,
   rating,
+  imdb,
   label,
   onClick,
 }: {
   item: SearchResult | Entry | WatchItem;
   rating?: number;
+  imdb?: number | null;
   label?: string;
   onClick: () => void;
 }) {
@@ -164,6 +166,11 @@ function Tile({
       </div>
       <p className="mt-1.5 truncate text-sm font-medium">{item.title}</p>
       <p className="truncate text-xs text-muted">{meta}</p>
+      {imdb != null && (
+        <p className="text-xs text-muted">
+          IMDb <span className="font-semibold tabular-nums text-star">★ {imdb.toFixed(1)}</span>
+        </p>
+      )}
     </button>
   );
 }
@@ -558,7 +565,7 @@ function WatchlistPanel({
             <p className="mt-2 text-xs text-muted">Data from JustWatch</p>
           </div>
         )}
-        {library.pending && <p className="mb-4 text-sm text-muted">Checking where these are streaming…</p>}
+        {library.pending && <p className="mb-4 text-sm text-muted">Checking ratings and where these are streaming…</p>}
         {allItems.length === 0 ? (
           <div className="rounded-xl border border-dashed border-line px-6 py-16 text-center">
             <p className="font-medium">Your watchlist is empty</p>
@@ -583,12 +590,15 @@ function WatchlistPanel({
                 ) : (
                   <div className={GRID}>
                     {sec.items.map((i) => (
-                      <Tile key={i.key} item={i} onClick={() => onPick(i)} />
+                      <Tile key={i.key} item={i} imdb={infoOf[i.key]?.imdb} onClick={() => onPick(i)} />
                     ))}
                   </div>
                 )}
               </div>
             ))}
+            {items.some((i) => infoOf[i.key]?.imdb != null) && (
+              <p className="text-xs text-muted">Ratings courtesy of IMDb (imdb.com). Used with permission.</p>
+            )}
           </div>
         )}
       </div>

@@ -51,7 +51,7 @@ export function useLibrary(
       const saved = readSaved(name);
       const wanted = keys.split(",");
       const found: Saved = {};
-      for (const key of wanted) if (saved[key]?.at > Date.now() - maxAge) found[key] = saved[key];
+      for (const key of wanted) if (saved[key]?.imdb !== undefined && saved[key].at > Date.now() - maxAge) found[key] = saved[key];
       const queue = wanted.filter((key) => !found[key]);
       setInfoOf({ ...found });
       setBusy(queue.length > 0);
@@ -65,7 +65,7 @@ export function useLibrary(
               // Keep what this list uses, so a big library stays small in storage.
               found[key] =
                 name === "watchlist"
-                  ? { at: Date.now(), cast: [], collection: null, watch }
+                  ? { at: Date.now(), cast: [], collection: null, imdb, watch }
                   : { at: Date.now(), cast, collection, imdb, watch: null };
             } catch {
               // counted as failed below; the caller offers a retry
@@ -76,8 +76,8 @@ export function useLibrary(
       if (cancelled) return;
       try {
         // Only current titles are written, so removed ones drop out of the cache.
-        // A rated title whose IMDb score couldn't be checked isn't kept either, so it's retried next time.
-        const complete = Object.entries(found).filter(([, f]) => name === "watchlist" || f.imdb !== undefined);
+        // A title whose IMDb score couldn't be checked isn't kept either, so it's retried next time.
+        const complete = Object.entries(found).filter(([, f]) => f.imdb !== undefined);
         localStorage.setItem(storageKey(name), JSON.stringify(Object.fromEntries(complete)));
         // Earlier versions of this cache, which can hold IMDb scores out of 5.
         for (const old of ["cast", "titles", "info"]) localStorage.removeItem(`reel:${old}:${name}`);
