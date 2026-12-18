@@ -2,13 +2,19 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import ActorFilter from "@/components/ActorFilter";
+import ActorSheet from "@/components/ActorSheet";
+import FranchiseSheet from "@/components/FranchiseSheet";
+import InsightsPanel from "@/components/InsightsPanel";
 import RateModal from "@/components/RateModal";
 import Sheet from "@/components/Sheet";
 import SyncSheet, { STATUS_DOT, STATUS_TEXT } from "@/components/SyncSheet";
+import type { Shelf } from "@/components/TitleGrid";
 import TitleInfo from "@/components/TitleInfo";
 import Stars from "@/components/Stars";
 import { getFacts } from "@/lib/details";
-import { useLibraryCast } from "@/lib/useLibraryCast";
+import { useFranchises } from "@/lib/useFranchises";
+import { useLibrary, type Library } from "@/lib/useLibrary";
+import { useMyServices } from "@/lib/useMyServices";
 import { useEntries } from "@/lib/useEntries";
 import type { SyncStatus } from "@/lib/useSyncedList";
 import { useWatchlist } from "@/lib/useWatchlist";
@@ -21,7 +27,14 @@ const TABS: { type: MediaType; label: string }[] = [
   { type: "tv", label: "TV series" },
 ];
 
-type TabId = MediaType | "watchlist";
+type TabId = MediaType | "watchlist" | "insights";
+
+/** Sheets open on top of each other (title → actor → title); closing one returns to the last. */
+type Layer =
+  | { kind: "rate"; item: SearchResult }
+  | { kind: "watch"; item: WatchItem }
+  | { kind: "actor"; actor: Pick<CastMember, "id" | "name" | "photo"> }
+  | { kind: "franchise"; id: string };
 
 const icon = (d: ReactNode) => (
   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -43,6 +56,7 @@ const TAB_ICONS: Record<TabId, ReactNode> = {
     </>,
   ),
   watchlist: icon(<path d="M6 3h12v18l-6-4-6 4z" />),
+  insights: icon(<path d="M4 20h16M7 16v-5M12 16V5M17 16V9" />),
 };
 
 const SYNC_ORDER: SyncStatus[] = ["error", "offline", "syncing", "synced", "local"];
@@ -50,6 +64,10 @@ const worst = (...all: SyncStatus[]) => SYNC_ORDER.find((s) => all.includes(s)) 
 
 function toResult(e: Entry | WatchItem): SearchResult {
   return { id: e.id, type: e.type, title: e.title, year: e.year, poster: e.poster, overview: "" };
+}
+
+function toWatchItem(r: SearchResult): WatchItem {
+  return { key: entryKey(r.type, r.id), id: r.id, type: r.type, title: r.title, year: r.year, poster: r.poster, addedAt: Date.now() };
 }
 
 function Badge({ rating, label }: { rating?: number; label?: string }) {
@@ -201,11 +219,13 @@ const GRID = "grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-
 function TabPanel({
   type,
   entries: allEntries,
+  library,
   active,
   onOpen,
 }: {
   type: MediaType;
   entries: Entry[];
+  library: Library;
   active: boolean;
   onOpen: (item: SearchResult) => void;
 }) {
@@ -221,20 +241,20 @@ function TabPanel({
   const groups = useMemo(() => normalizeGroups(allEntries.flatMap((e) => e.groups ?? [])).sort((a, b) => a.localeCompare(b)), [allEntries]);
   // If the active group disappears (last entry removed/edited), fall back to All.
   const activeGroup = group && groups.some((g) => g.toLowerCase() === group.toLowerCase()) ? group : null;
-  const { castOf, pending: castPending, failed: castFailed, retry: retryCast } = useLibraryCast(type, allEntries, active);
+  const { infoOf } = library;
   // Likewise drop actors who are no longer in any rated title.
   const actors = useMemo(
-    () => pickedActors.filter((a) => allEntries.some((e) => castOf[e.key]?.some((c) => c.id === a.id))),
-    [pickedActors, allEntries, castOf],
+    () => pickedActors.filter((a) => allEntries.some((e) => infoOf[e.key]?.cast.some((c) => c.id === a.id))),
+    [pickedActors, allEntries, infoOf],
   );
   const entries = useMemo(
     () =>
       allEntries.filter(
         (e) =>
           (!activeGroup || e.groups?.some((g) => g.toLowerCase() === activeGroup.toLowerCase())) &&
-          actors.every((a) => castOf[e.key]?.some((c) => c.id === a.id)),
+          actors.every((a) => infoOf[e.key]?.cast.some((c) => c.id === a.id)),
       ),
-    [allEntries, activeGroup, actors, castOf],
+    [allEntries, activeGroup, actors, infoOf],
   );
 
   const sorted = useMemo(() => {
@@ -344,12 +364,12 @@ function TabPanel({
 
         {allEntries.length > 0 && (
           <ActorFilter
-            casts={entries.map((e) => castOf[e.key] ?? [])}
+            casts={entries.map((e) => infoOf[e.key]?.cast ?? [])}
             selected={actors}
             onChange={setPickedActors}
-            pending={castPending}
-            failed={castFailed}
-            onRetry={retryCast}
+            pending={library.pending}
+            failed={library.failed}
+            onRetry={library.retry}
           />
         )}
 
@@ -386,8 +406,9 @@ function TabPanel({
 }
 
 function WatchlistPanel({
-  items,
+  items: allItems,
   entries,
+  library,
   active,
   onAdd,
   onPick,
@@ -395,6 +416,7 @@ function WatchlistPanel({
 }: {
   items: WatchItem[];
   entries: Entry[];
+  library: Library;
   active: boolean;
   onAdd: (item: SearchResult) => void;
   onPick: (item: WatchItem) => void;
@@ -403,7 +425,30 @@ function WatchlistPanel({
   const [query, setQuery] = useState("");
   const { results, loading, error } = useSearch(query, ["movie", "tv"]);
   const rated = useMemo(() => new Map(entries.map((e) => [e.key, e])), [entries]);
-  const listed = useMemo(() => new Set(items.map((i) => i.key)), [items]);
+  const listed = useMemo(() => new Set(allItems.map((i) => i.key)), [allItems]);
+  const [myServices, setMyServices] = useMyServices();
+  const { infoOf } = library;
+
+  const servicesOf = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const i of allItems) {
+      const w = infoOf[i.key]?.watch;
+      if (w) map.set(i.key, [...w.stream, ...w.free].map((p) => p.name));
+    }
+    return map;
+  }, [allItems, infoOf]);
+  // Every service that has something on the list, most titles first.
+  const services = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const name of [...servicesOf.values()].flat()) counts.set(name, (counts.get(name) ?? 0) + 1);
+    return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [servicesOf]);
+  // A remembered service with nothing on it right now doesn't filter anything.
+  const picked = useMemo(() => myServices.filter((s) => services.some(([name]) => name === s)), [myServices, services]);
+  const items = useMemo(
+    () => (picked.length ? allItems.filter((i) => servicesOf.get(i.key)?.some((s) => picked.includes(s))) : allItems),
+    [allItems, picked, servicesOf],
+  );
   const minutesOf = useMinutesOf(items);
 
   const sections = useMemo(
@@ -474,6 +519,37 @@ function WatchlistPanel({
             )}
           </p>
         </div>
+        {services.length > 0 && (
+          <div className="mb-6">
+            <p className="mb-2 text-sm text-muted">Streaming in the UK on</p>
+            <div
+              role="group"
+              aria-label="Filter by streaming service"
+              className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
+            >
+              {[null, ...services].map((s) => {
+                const on = s ? picked.includes(s[0]) : picked.length === 0;
+                return (
+                  <button
+                    key={s?.[0] ?? "__all"}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() =>
+                      setMyServices(!s ? [] : on ? myServices.filter((n) => n !== s[0]) : [...myServices, s[0]])
+                    }
+                    className={`shrink-0 rounded-full border px-3 py-1.5 text-sm ${
+                      on ? "border-accent bg-accent text-black" : "border-line bg-panel text-muted hover:border-accent hover:text-accent"
+                    }`}
+                  >
+                    {s ? `${s[0]} ${s[1]}` : "Anywhere"}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-xs text-muted">Data from JustWatch</p>
+          </div>
+        )}
+        {library.pending && <p className="mb-4 text-sm text-muted">Checking where these are streaming…</p>}
         {items.length === 0 ? (
           <div className="rounded-xl border border-dashed border-line px-6 py-16 text-center">
             <p className="font-medium">Your watchlist is empty</p>
@@ -493,7 +569,7 @@ function WatchlistPanel({
                 </h2>
                 {sec.items.length === 0 ? (
                   <p className="text-sm text-muted">
-                    No {sec.type === "movie" ? "films" : "TV series"} on your watchlist yet.
+                    No {sec.type === "movie" ? "films" : "TV series"} {picked.length ? "on those services" : "on your watchlist yet"}.
                   </p>
                 ) : (
                   <div className={GRID}>
@@ -515,9 +591,11 @@ function WatchlistSheet({
   item,
   onWatched,
   onRemove,
+  onActor,
   onClose,
 }: {
   item: WatchItem;
+  onActor: (actor: CastMember) => void;
   onWatched: () => void;
   onRemove: () => void;
   onClose: () => void;
@@ -529,7 +607,7 @@ function WatchlistSheet({
         {item.year || "—"} · {item.type === "movie" ? "Film" : "TV series"}
       </p>
       {describeFacts(item) && <p className="text-sm text-muted">{describeFacts(item)}</p>}
-      <TitleInfo type={item.type} id={item.id} />
+      <TitleInfo type={item.type} id={item.id} onActor={onActor} />
       <div className="mt-5 flex flex-col gap-2">
         <button
           type="button"
@@ -559,8 +637,7 @@ export default function Home() {
   const status = worst(entriesStatus, watchlist.status);
   const [tab, setTabState] = useState<TabId>("movie");
   const [syncOpen, setSyncOpen] = useState(false);
-  const [picked, setPicked] = useState<WatchItem | null>(null);
-  const [selected, setSelected] = useState<SearchResult | null>(null);
+  const [layers, setLayers] = useState<Layer[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -572,10 +649,41 @@ export default function Home() {
   const tabs: { id: TabId; label: string; count: number }[] = [
     ...TABS.map((t) => ({ id: t.type as TabId, label: t.label, count: entries.filter((e) => e.type === t.type).length })),
     { id: "watchlist", label: "Watchlist", count: watchlist.items.length },
+    { id: "insights", label: "Insights", count: 0 },
   ];
 
-  const existing = selected ? entries.find((e) => e.key === entryKey(selected.type, selected.id)) : undefined;
-  const close = () => setSelected(null);
+  const films = useMemo(() => entries.filter((e) => e.type === "movie"), [entries]);
+  const series = useMemo(() => entries.filter((e) => e.type === "tv"), [entries]);
+  const filmLibrary = useLibrary("movie", films, tab === "movie" || tab === "insights");
+  const seriesLibrary = useLibrary("tv", series, tab === "tv" || tab === "insights");
+  const watchLibrary = useLibrary("watchlist", watchlist.items, tab === "watchlist");
+  const { franchises, state: franchiseState, retry: retryFranchises } = useFranchises(films, filmLibrary, tab === "insights");
+
+  const push = (layer: Layer) => setLayers((prev) => [...prev, layer]);
+  const close = () => setLayers((prev) => prev.slice(0, -1));
+  const openActor = (actor: CastMember) => push({ kind: "actor", actor });
+
+  const addToWatchlist = async (r: SearchResult) => {
+    const base = toWatchItem(r);
+    watchlist.add(base);
+    // Fill in episodes / duration once TMDB answers.
+    const { minutes, episodes, seasons } = await getFacts(r.type, r.id);
+    if (minutes || episodes || seasons) watchlist.update(base.key, { minutes, episodes, seasons });
+  };
+
+  const shelf: Shelf = {
+    rated: useMemo(() => new Map(entries.map((e) => [e.key, e])), [entries]),
+    listed: useMemo(() => new Set(watchlist.items.map((i) => i.key)), [watchlist.items]),
+    onOpen: (item) => {
+      const waiting = watchlist.items.find((i) => i.key === entryKey(item.type, item.id));
+      push(waiting ? { kind: "watch", item: waiting } : { kind: "rate", item });
+    },
+    onToggleWatchlist: (item) => {
+      const key = entryKey(item.type, item.id);
+      if (watchlist.items.some((i) => i.key === key)) watchlist.remove(key);
+      else addToWatchlist(item);
+    },
+  };
 
   const exportJson = () => {
     const blob = new Blob([JSON.stringify({ version: 2, entries, watchlist: watchlist.items }, null, 2)], { type: "application/json" });
@@ -702,7 +810,7 @@ export default function Home() {
               tab === t.id ? "border-accent text-accent" : "border-transparent text-muted hover:text-[#e6edf3]"
             }`}
           >
-            {t.label} <span className="ml-1 text-xs opacity-70">{loaded ? t.count : ""}</span>
+            {t.label} <span className="ml-1 text-xs opacity-70">{loaded && t.id !== "insights" ? t.count : ""}</span>
           </button>
         ))}
       </nav>
@@ -732,24 +840,11 @@ export default function Home() {
       <WatchlistPanel
         items={watchlist.items}
         entries={entries}
+        library={watchLibrary}
         active={tab === "watchlist"}
-        onAdd={async (r) => {
-          const base = {
-            key: entryKey(r.type, r.id),
-            id: r.id,
-            type: r.type,
-            title: r.title,
-            year: r.year,
-            poster: r.poster,
-            addedAt: Date.now(),
-          };
-          watchlist.add(base);
-          // Fill in episodes / duration once TMDB answers.
-          const { minutes, episodes, seasons } = await getFacts(r.type, r.id);
-          if (minutes || episodes || seasons) watchlist.update(base.key, { minutes, episodes, seasons });
-        }}
-        onPick={setPicked}
-        onOpenRated={setSelected}
+        onAdd={addToWatchlist}
+        onPick={(item) => push({ kind: "watch", item })}
+        onOpenRated={(item) => push({ kind: "rate", item })}
       />
 
       {TABS.map((t) => (
@@ -757,23 +852,21 @@ export default function Home() {
           key={t.type}
           type={t.type}
           active={tab === t.type}
-          entries={entries.filter((e) => e.type === t.type)}
-          onOpen={setSelected}
+          entries={t.type === "movie" ? films : series}
+          library={t.type === "movie" ? filmLibrary : seriesLibrary}
+          onOpen={(item) => push({ kind: "rate", item })}
         />
       ))}
 
-      {picked && (
-        <WatchlistSheet
-          item={picked}
-          onWatched={() => {
-            setSelected(toResult(picked));
-            setPicked(null);
-          }}
-          onRemove={() => {
-            watchlist.remove(picked.key);
-            setPicked(null);
-          }}
-          onClose={() => setPicked(null)}
+      {tab === "insights" && loaded && (
+        <InsightsPanel
+          entries={entries}
+          libraries={[filmLibrary, seriesLibrary]}
+          franchises={franchises}
+          franchiseState={franchiseState}
+          onRetryFranchises={retryFranchises}
+          onOpenTitle={(e) => push({ kind: "rate", item: toResult(e) })}
+          onOpenFranchise={(f) => push({ kind: "franchise", id: f.id })}
         />
       )}
 
@@ -788,24 +881,52 @@ export default function Home() {
         />
       )}
 
-      {selected && (
-        <RateModal
-          key={entryKey(selected.type, selected.id)}
-          item={selected}
-          existing={existing}
-          allGroups={normalizeGroups(entries.flatMap((e) => e.groups ?? []))}
-          onSave={(e) => {
-            save(e);
-            watchlist.remove(e.key); // rated titles leave the watchlist
-            close();
-          }}
-          onRemove={(k) => {
-            remove(k);
-            close();
-          }}
-          onClose={close}
-        />
-      )}
+      {layers.map((layer, depth) => {
+        switch (layer.kind) {
+          case "rate": {
+            const key = entryKey(layer.item.type, layer.item.id);
+            return (
+              <RateModal
+                key={`${depth}-${key}`}
+                item={layer.item}
+                existing={shelf.rated.get(key)}
+                allGroups={normalizeGroups(entries.flatMap((e) => e.groups ?? []))}
+                onSave={(e) => {
+                  save(e);
+                  watchlist.remove(e.key); // rated titles leave the watchlist
+                  close();
+                }}
+                onRemove={(k) => {
+                  remove(k);
+                  close();
+                }}
+                onActor={openActor}
+                onClose={close}
+              />
+            );
+          }
+          case "watch":
+            return (
+              <WatchlistSheet
+                key={`${depth}-${layer.item.key}`}
+                item={layer.item}
+                onWatched={() => setLayers((prev) => [...prev.slice(0, -1), { kind: "rate", item: toResult(layer.item) }])}
+                onRemove={() => {
+                  watchlist.remove(layer.item.key);
+                  close();
+                }}
+                onActor={openActor}
+                onClose={close}
+              />
+            );
+          case "actor":
+            return <ActorSheet key={`${depth}-${layer.actor.id}`} actor={layer.actor} shelf={shelf} onClose={close} />;
+          case "franchise": {
+            const franchise = franchises.find((f) => f.id === layer.id);
+            return franchise && <FranchiseSheet key={`${depth}-${layer.id}`} franchise={franchise} shelf={shelf} onClose={close} />;
+          }
+        }
+      })}
     </div>
   );
 }

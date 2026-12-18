@@ -1,6 +1,11 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+
+// Open sheets, oldest first. Sheets can stack (title → actor → title): only the top one
+// answers Escape, and the page behind stays locked until the last one closes.
+const openSheets: symbol[] = [];
+let unlockedOverflow = ["", ""];
 
 /**
  * Bottom sheet on phones, centred dialog from `sm` up. The body scrolls; the optional footer
@@ -19,21 +24,34 @@ export default function Sheet({
   className?: string;
   children: ReactNode;
 }) {
+  const closeRef = useRef(onClose);
   useEffect(() => {
+    closeRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    const self = Symbol();
+    // iOS Safari only honours scroll lock when it's on <html> as well as <body>.
+    const html = document.documentElement.style;
+    const body = document.body.style;
+    if (openSheets.length === 0) {
+      unlockedOverflow = [html.overflow, body.overflow];
+      html.overflow = body.overflow = "hidden";
+    }
+    openSheets.push(self);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && openSheets.at(-1) === self) {
+        e.stopImmediatePropagation(); // the sheet below becomes the top one; don't close it too
+        closeRef.current();
+      }
     };
     window.addEventListener("keydown", onKey);
-    // iOS Safari only honours scroll lock when it's on <html> as well as <body>.
-    const html = document.documentElement;
-    const prev = [html.style.overflow, document.body.style.overflow];
-    html.style.overflow = "hidden";
-    document.body.style.overflow = "hidden";
     return () => {
       window.removeEventListener("keydown", onKey);
-      [html.style.overflow, document.body.style.overflow] = prev;
+      openSheets.splice(openSheets.indexOf(self), 1);
+      if (openSheets.length === 0) [html.overflow, body.overflow] = unlockedOverflow;
     };
-  }, [onClose]);
+  }, []);
 
   return (
     <div

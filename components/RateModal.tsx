@@ -11,6 +11,7 @@ import {
   normalizeGroups,
   snapRating,
   todayISO,
+  type CastMember,
   type Entry,
   type SearchResult,
   type TitleFacts,
@@ -24,10 +25,11 @@ interface RateModalProps {
   allGroups: string[];
   onSave: (entry: Entry) => void;
   onRemove: (key: string) => void;
+  onActor: (actor: CastMember) => void;
   onClose: () => void;
 }
 
-export default function RateModal({ item, existing, allGroups, onSave, onRemove, onClose }: RateModalProps) {
+export default function RateModal({ item, existing, allGroups, onSave, onRemove, onActor, onClose }: RateModalProps) {
   const [rating, setRating] = useState(existing?.rating ?? 3);
   const [draft, setDraft] = useState((existing?.rating ?? 3).toFixed(1));
   const [watched, setWatched] = useState(existing?.watched ?? todayISO());
@@ -151,7 +153,7 @@ export default function RateModal({ item, existing, allGroups, onSave, onRemove,
         </div>
       </div>
 
-      <TitleInfo key={entryKey(item.type, item.id)} type={item.type} id={item.id} overview={item.overview} />
+      <TitleInfo key={entryKey(item.type, item.id)} type={item.type} id={item.id} overview={item.overview} rating={rating} onActor={onActor} />
 
       <div className="mt-5 space-y-4">
         <div className="flex items-center gap-3">

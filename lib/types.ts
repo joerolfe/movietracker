@@ -75,6 +75,37 @@ export interface CastMember {
   photo: string | null;
 }
 
+export interface ActorCredit extends SearchResult {
+  role: string;
+}
+
+export interface ActorProfile {
+  name: string;
+  photo: string | null;
+  born: string | null; // YYYY-MM-DD
+  died: string | null;
+  birthplace: string | null;
+  credits: ActorCredit[];
+}
+
+export interface Franchise {
+  name: string;
+  films: SearchResult[]; // released films, oldest first
+}
+
+export interface Provider {
+  name: string;
+  logo: string | null;
+}
+
+/** Where a title can be watched in the UK. */
+export interface WatchOptions {
+  stream: Provider[]; // included with a subscription
+  free: Provider[];
+  paid: Provider[]; // rent or buy
+  link: string | null;
+}
+
 /** Plot section of a title's Wikipedia article. `blocks` is empty when there isn't one. */
 export interface PlotSummary {
   blocks: { heading: boolean; text: string }[];

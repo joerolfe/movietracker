@@ -12,7 +12,7 @@ export const FRANCHISES: FranchiseRule[] = [
   {
     group: "Marvel",
     companies: [/^marvel (studios|entertainment)$/i],
-    keywords: [/^marvel cinematic universe$/i],
+    keywords: [/^marvel cinematic universe/i],
   },
   {
     group: "Star Wars",
@@ -58,3 +58,54 @@ export function detectGroups(facts: FranchiseFacts): string[] {
     );
   }).map((r) => r.group);
 }
+
+/** Films tracked on the Insights tab. Sources are combined; TMDB ids throughout. */
+export interface FilmList {
+  id: string;
+  name: string;
+  /** Always shown, in this order. The rest only appear once a film in `group` is rated. */
+  featured?: boolean;
+  group?: string;
+  collections?: number[];
+  films?: number[]; // single films no collection includes
+  director?: number; // person id; features they directed, not ones they only produced
+  discover?: Record<string, string>; // /discover/movie filters
+  onlyTitles?: RegExp; // keep only these discover results
+  exclude?: number[];
+}
+
+// Add a line here to track another franchise.
+export const FILM_LISTS: FilmList[] = [
+  // Main series, Wolverine, Deadpool, and The New Mutants.
+  { id: "x-men", name: "X-Men", featured: true, collections: [748, 453993, 448150], films: [340102] },
+  {
+    // The collection is only the nine episodes; Lucasfilm's list adds Rogue One, Solo and so on.
+    id: "star-wars",
+    name: "Star Wars",
+    featured: true,
+    collections: [10],
+    discover: { with_companies: "1", without_genres: "99,10770" },
+    onlyTitles: /star wars|mandalorian/i,
+  },
+  {
+    // 180547 = MCU keyword, 420 = Marvel Studios; animation and documentaries left out.
+    id: "mcu",
+    name: "MCU",
+    featured: true,
+    discover: { with_keywords: "180547", with_companies: "420", without_genres: "16,99,10770" },
+  },
+  { id: "fast-and-furious", name: "Fast & Furious", featured: true, collections: [9485] },
+  { id: "nolan", name: "Christopher Nolan films", featured: true, director: 525 },
+  { id: "jurassic-park", name: "Jurassic Park", featured: true, collections: [328] },
+  { id: "hunger-games", name: "The Hunger Games", featured: true, collections: [131635, 1701563] },
+  {
+    // Excluded: RED, RED 2 (DC-owned, not DC) and the Donner cut of Superman II.
+    id: "dc",
+    name: "DC (live action since 2005)",
+    group: "DC",
+    discover: { with_companies: "128064|9993|184898|429", without_genres: "16,99,10770", "vote_count.gte": "150" },
+    exclude: [39514, 146216, 624479],
+  },
+  { id: "wizarding-world", name: "Wizarding World", group: "Harry Potter", collections: [1241, 435259] },
+  { id: "middle-earth", name: "Middle-earth", group: "Lord of the Rings", collections: [119, 121938] },
+];

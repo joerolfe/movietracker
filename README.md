@@ -38,7 +38,12 @@ Edits apply instantly and are queued in `localStorage`, so the app keeps working
 - `components/TitleInfo.tsx` – description and cast, shown when a title is opened
 - `components/PlotSummary.tsx`, `lib/summary.ts` – full plot from Wikipedia, loaded when asked for
 - `components/ActorFilter.tsx` – actor filter on the Films and TV series tabs
-- `lib/useLibraryCast.ts` – loads and caches the cast of every rated title for the filter
+- `lib/useLibrary.ts` – loads and caches details of every listed title, for filters and insights
+- `lib/imdb.ts` – IMDb ratings from their free daily dataset (personal, non-commercial use only)
+- `components/WhereToWatch.tsx` – UK streaming, free and rental options (change `REGION` in `app/api/details/route.ts` for another country)
+- `components/ActorSheet.tsx`, `app/api/person/route.ts` – an actor's page
+- `components/InsightsPanel.tsx`, `lib/useFranchises.ts`, `app/api/franchise/route.ts` – you vs IMDb and franchise progress; franchise film lists are defined in `lib/franchises.ts`
+- `lib/useKnownFor.ts`, `app/api/known-for/route.ts` – what each actor is most famous for
 - `components/SyncSheet.tsx` – sync status, sync now, import/export
 - `lib/useSyncedList.ts` – localStorage cache + Supabase mirror with an offline write queue
 - `lib/useEntries.ts`, `lib/useWatchlist.ts` – ratings and watchlist built on `useSyncedList`

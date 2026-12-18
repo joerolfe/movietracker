@@ -1,0 +1,165 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import ProgressBar from "./ProgressBar";
+import type { FranchiseProgress } from "@/lib/useFranchises";
+import type { Library } from "@/lib/useLibrary";
+import type { Entry } from "@/lib/types";
+
+const TOP = 5;
+const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toFixed(1)}`;
+
+interface Compared {
+  entry: Entry;
+  imdb: number;
+  diff: number;
+}
+
+function verdict(average: number) {
+  if (Math.abs(average) < 0.05) return "You rate the same as IMDb on average";
+  return `You rate ${Math.abs(average).toFixed(1)} ${average > 0 ? "higher" : "lower"} than IMDb on average`;
+}
+
+function CompareList({ title, rows, onOpen }: { title: string; rows: Compared[]; onOpen: (e: Entry) => void }) {
+  const [all, setAll] = useState(false);
+  if (rows.length === 0) return null;
+  return (
+    <div>
+      <h3 className="mb-1 text-sm font-semibold">
+        {title} <span className="font-normal text-muted">{rows.length}</span>
+      </h3>
+      <ul className="divide-y divide-line">
+        {(all ? rows : rows.slice(0, TOP)).map(({ entry, imdb, diff }) => (
+          <li key={entry.key}>
+            <button type="button" onClick={() => onOpen(entry)} className="group flex w-full items-center gap-3 py-2 text-left">
+              {entry.poster ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={entry.poster} alt="" loading="lazy" className="h-14 w-[37px] shrink-0 rounded object-cover" />
+              ) : (
+                <span className="h-14 w-[37px] shrink-0 rounded bg-panel" />
+              )}
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium group-hover:text-accent">{entry.title}</span>
+                <span className="block text-xs tabular-nums text-muted">
+                  You <span className="text-star">★ {entry.rating.toFixed(1)}</span> · IMDb {imdb.toFixed(1)}
+                </span>
+              </span>
+              <span className="text-sm font-semibold tabular-nums">{signed(diff)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {rows.length > TOP && (
+        <button type="button" onClick={() => setAll(!all)} aria-expanded={all} className="py-2 text-sm text-accent">
+          {all ? "Show fewer" : `Show all ${rows.length}`}
+        </button>
+      )}
+    </div>
+  );
+}
+
+export default function InsightsPanel({
+  entries,
+  libraries,
+  franchises,
+  franchiseState,
+  onRetryFranchises,
+  onOpenTitle,
+  onOpenFranchise,
+}: {
+  entries: Entry[];
+  libraries: Library[];
+  franchises: FranchiseProgress[];
+  franchiseState: "loading" | "done" | "partial";
+  onRetryFranchises: () => void;
+  onOpenTitle: (e: Entry) => void;
+  onOpenFranchise: (f: FranchiseProgress) => void;
+}) {
+  const infos = libraries.map((l) => l.infoOf);
+  const compared = entries
+    .flatMap((entry): Compared[] => {
+      const imdb = infos.map((i) => i[entry.key]?.imdb).find((s) => s != null);
+      return imdb == null ? [] : [{ entry, imdb, diff: Math.round((entry.rating - imdb) * 10) / 10 }];
+    })
+    .sort((a, b) => b.diff - a.diff || a.entry.title.localeCompare(b.entry.title));
+  const average = useMemo(() => compared.reduce((s, c) => s + c.diff, 0) / (compared.length || 1), [compared]);
+  const higher = compared.filter((c) => c.diff > 0);
+  const lower = compared.filter((c) => c.diff < 0).reverse();
+  const same = compared.length - higher.length - lower.length;
+
+  const pending = libraries.some((l) => l.pending);
+  const failed = libraries.reduce((n, l) => n + l.failed, 0);
+
+  const [showOthers, setShowOthers] = useState(false);
+  const featured = franchises.filter((f) => f.featured);
+  const others = franchises.filter((f) => !f.featured);
+
+  return (
+    <div className="space-y-10 lg:grid lg:grid-cols-2 lg:gap-10 lg:space-y-0">
+      <section>
+        <h2 className="text-lg font-semibold">You vs IMDb</h2>
+        {entries.length === 0 ? (
+          <p className="mt-1 text-sm text-muted">Rate a few films or series to see how you compare.</p>
+        ) : pending && compared.length === 0 ? (
+          <p className="mt-1 text-sm text-muted">Loading IMDb ratings…</p>
+        ) : compared.length === 0 ? (
+          !failed && <p className="mt-1 text-sm text-muted">No IMDb ratings found for your titles.</p>
+        ) : (
+          <>
+            <p className="mt-1 text-sm text-muted">
+              {verdict(average)}, across {compared.length} {compared.length === 1 ? "title" : "titles"}.
+              {same > 0 && ` You agreed exactly on ${same}.`}
+            </p>
+            <div className="mt-5 space-y-6">
+              <CompareList title="You liked more" rows={higher} onOpen={onOpenTitle} />
+              <CompareList title="You liked less" rows={lower} onOpen={onOpenTitle} />
+            </div>
+            <p className="mt-3 text-xs text-muted">IMDb scores are halved to be out of 5. Information courtesy of IMDb (imdb.com). Used with permission.</p>
+          </>
+        )}
+        {failed > 0 && (
+          <p className="mt-3 text-sm text-muted">
+            Couldn&apos;t load {failed} {failed === 1 ? "title" : "titles"}.{" "}
+            <button type="button" onClick={() => libraries.forEach((l) => l.failed && l.retry())} className="py-1 text-accent">
+              Try again
+            </button>
+          </p>
+        )}
+      </section>
+
+      <section>
+        <h2 className="text-lg font-semibold">Franchise progress</h2>
+        <p className="mt-1 text-sm text-muted">Films you&apos;ve rated from each franchise. Tap one to see what&apos;s left.</p>
+        <ul className="mt-3 divide-y divide-line">
+          {(showOthers ? franchises : featured).map((f) => (
+            <li key={f.id}>
+              <button type="button" onClick={() => onOpenFranchise(f)} className="group w-full py-3 text-left">
+                <span className="mb-2 flex items-baseline justify-between gap-3 text-sm">
+                  <span className="min-w-0 truncate font-medium group-hover:text-accent">{f.name}</span>
+                  <span className="shrink-0 tabular-nums text-muted">
+                    {f.seen === f.films.length ? `All ${f.seen} watched` : `${f.seen} of ${f.films.length}`}
+                  </span>
+                </span>
+                <ProgressBar value={f.seen} max={f.films.length} />
+              </button>
+            </li>
+          ))}
+        </ul>
+        {others.length > 0 && (
+          <button type="button" onClick={() => setShowOthers(!showOthers)} aria-expanded={showOthers} className="py-2 text-sm text-accent">
+            {showOthers ? "Show fewer" : `Show ${others.length} more you've started`}
+          </button>
+        )}
+        {franchiseState === "loading" && <p className="mt-2 text-sm text-muted">Loading franchises…</p>}
+        {franchiseState === "partial" && (
+          <p className="mt-2 text-sm text-muted">
+            Some franchises couldn&apos;t be loaded.{" "}
+            <button type="button" onClick={onRetryFranchises} className="py-1 text-accent">
+              Try again
+            </button>
+          </p>
+        )}
+      </section>
+    </div>
+  );
+}

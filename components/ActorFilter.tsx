@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import ActorPhoto from "./ActorPhoto";
 import Sheet from "./Sheet";
 import type { CastMember } from "@/lib/types";
+import { useKnownFor } from "@/lib/useKnownFor";
 
 const MAX_SHOWN = 60;
 const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -49,6 +50,8 @@ export default function ActorFilter({
   const remove = (a: CastMember) => onChange(selected.filter((s) => s.id !== a.id));
   const q = fold(query.trim());
   const matches = options.filter((o) => !isPicked(o.actor) && fold(o.actor.name).includes(q));
+  const shown = matches.slice(0, MAX_SHOWN);
+  const knownFor = useKnownFor(shown.map((o) => o.actor.id));
 
   const chips = selected.map((a) => (
     <button
@@ -109,7 +112,7 @@ export default function ActorFilter({
             </p>
           )}
           <ul className="mt-2 min-h-[40dvh]">
-            {matches.slice(0, MAX_SHOWN).map(({ actor, count }) => (
+            {shown.map(({ actor, count }) => (
               <li key={actor.id}>
                 <button
                   type="button"
@@ -120,8 +123,13 @@ export default function ActorFilter({
                   className="flex w-full items-center gap-3 rounded-lg py-2 text-left hover:text-accent"
                 >
                   <ActorPhoto src={actor.photo} name={actor.name} className="h-10 w-10" />
-                  <span className="min-w-0 flex-1 truncate text-sm">{actor.name}</span>
-                  <span className="text-xs tabular-nums text-muted">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm">{actor.name}</span>
+                    {knownFor[actor.id]?.length > 0 && (
+                      <span className="line-clamp-2 text-xs text-muted">Most famous for {knownFor[actor.id].join(", ")}</span>
+                    )}
+                  </span>
+                  <span className="shrink-0 text-xs tabular-nums text-muted">
                     {count} {count === 1 ? "title" : "titles"}
                   </span>
                 </button>

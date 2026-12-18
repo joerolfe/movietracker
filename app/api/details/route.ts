@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { detectGroups } from "@/lib/franchises";
+import { imdbRating, warmImdb } from "@/lib/imdb";
 import { tmdb } from "@/lib/tmdb";
-import type { CastMember } from "@/lib/types";
+import type { CastMember, Provider, WatchOptions } from "@/lib/types";
 
 const PHOTO_BASE = "https://image.tmdb.org/t/p/w185";
+const REGION = "GB"; // streaming services are listed for this country
 const MAX_CAST = 20;
 const MAX_SEASONS = 20; // TMDB allows at most 20 appended requests per call
 
@@ -20,9 +22,18 @@ interface Credit {
   roles?: { character?: string }[]; // series, one per character played
 }
 
+interface TmdbProvider {
+  provider_name: string;
+  logo_path?: string | null;
+  display_priority?: number;
+}
+
+type RegionProviders = { link?: string } & Partial<Record<"flatrate" | "free" | "ads" | "rent" | "buy", TmdbProvider[]>>;
+
 interface Details {
+  "watch/providers"?: { results?: Record<string, RegionProviders> };
   overview?: string;
-  external_ids?: { wikidata_id?: string | null };
+  external_ids?: { wikidata_id?: string | null; imdb_id?: string | null };
   credits?: { cast?: Credit[] };
   aggregate_credits?: { cast?: Credit[] };
   runtime?: number | null;
@@ -32,8 +43,34 @@ interface Details {
   seasons?: { season_number: number }[];
   last_episode_to_air?: { runtime?: number | null } | null;
   production_companies?: { name: string }[];
-  belongs_to_collection?: { name: string } | null;
+  belongs_to_collection?: { id: number; name: string } | null;
   keywords?: { keywords?: { name: string }[]; results?: { name: string }[] };
+}
+
+/** Merge the variants of one service ("Netflix Standard with Ads") and keep TMDB's popularity order. */
+function providers(...lists: (TmdbProvider[] | undefined)[]): Provider[] {
+  const byName = new Map<string, Provider>();
+  for (const p of lists.flatMap((l) => l ?? []).sort((a, b) => (a.display_priority ?? 999) - (b.display_priority ?? 999))) {
+    const name = p.provider_name
+      .trim()
+      .replace(/\s+(basic |standard )?(free )?with ads$/i, "")
+      .replace(/^netflix kids$/i, "Netflix");
+    if (/^justwatch/i.test(name) || byName.has(name)) continue;
+    byName.set(name, { name, logo: p.logo_path ? `https://image.tmdb.org/t/p/w92${p.logo_path}` : null });
+  }
+  return [...byName.values()];
+}
+
+function watchOptions(d: Details): WatchOptions {
+  const here = d["watch/providers"]?.results?.[REGION] ?? {};
+  const stream = providers(here.flatrate);
+  const has = new Set(stream.map((p) => p.name));
+  return {
+    stream,
+    free: providers(here.free, here.ads).filter((p) => !has.has(p.name)),
+    paid: providers(here.rent, here.buy),
+    link: here.link ?? null,
+  };
 }
 
 /** Top-billed cast in TMDB's billing order, one row per actor. */
@@ -83,7 +120,7 @@ async function seriesTotals(id: number, d: Details, key: string) {
   return { seasons: d.number_of_seasons, episodes: aired.length, minutes: minutes > 0 ? Math.round(minutes) : undefined };
 }
 
-/** GET /api/details?type=movie|tv&id=123 -> { groups, overview, cast, wikidataId?, minutes, episodes?, seasons? } */
+/** GET /api/details?type=movie|tv&id=123 -> Details (see lib/details.ts) */
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const type = searchParams.get("type");
@@ -98,10 +135,11 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "TMDB_API_KEY is not set." }, { status: 500 });
   }
 
+  warmImdb();
   try {
     const d = await tmdb<Details>(`/${type}/${id}`, key, {
       // aggregate_credits covers every season; plain credits only has a series' latest one.
-      append_to_response: type === "movie" ? "keywords,external_ids,credits" : "keywords,external_ids,aggregate_credits",
+      append_to_response: type === "movie" ? "keywords,external_ids,watch/providers,credits" : "keywords,external_ids,watch/providers,aggregate_credits",
     });
     if (!d) return NextResponse.json({ error: "TMDB returned an error." }, { status: 502 });
 
@@ -110,11 +148,17 @@ export async function GET(request: Request) {
       collection: d.belongs_to_collection?.name ?? null,
       keywords: (d.keywords?.keywords ?? d.keywords?.results ?? []).map((k) => k.name),
     });
-    const facts = type === "movie" ? { minutes: d.runtime || undefined } : await seriesTotals(id, d, key);
+    const [facts, imdb] = await Promise.all([
+      type === "movie" ? { minutes: d.runtime || undefined } : seriesTotals(id, d, key),
+      imdbRating(d.external_ids?.imdb_id).catch(() => undefined), // undefined: couldn't check
+    ]);
     return NextResponse.json({
       groups,
       overview: d.overview ?? "",
       wikidataId: d.external_ids?.wikidata_id || undefined,
+      collection: d.belongs_to_collection ? { id: d.belongs_to_collection.id, name: d.belongs_to_collection.name } : null,
+      imdb: imdb && Math.round(imdb * 5) / 10, // out of 10 -> out of 5, like your ratings
+      watch: watchOptions(d),
       cast: topCast((type === "movie" ? d.credits : d.aggregate_credits)?.cast ?? []),
       ...facts,
     });
