@@ -69,16 +69,14 @@ export function useFranchiseEdits() {
     [commit, current],
   );
 
-  /** Take a whole franchise away, or bring it back with its titles as they were. */
-  const setHidden = useCallback(
-    (franchise: string, hidden: boolean) => {
+  /** Take a whole franchise away. Nothing in the app undoes this; deleting its row in `movie_removed` does. */
+  const hide = useCallback(
+    (franchise: string) => {
       const key = HIDDEN + franchise;
-      const next = current().filter((i) => rehome(i).key !== key);
-      if (hidden) next.push({ key, removedAt: Date.now() });
-      commit(next);
+      commit([...current().filter((i) => rehome(i).key !== key), { key, removedAt: Date.now() }]);
     },
     [commit, current],
   );
 
-  return { edits, status, setMember, setHidden };
+  return { edits, status, setMember, hide };
 }

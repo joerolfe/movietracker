@@ -261,8 +261,6 @@ export function useFranchises({
   const { hidden } = edits;
   return {
     franchises: useMemo(() => franchises.filter((f) => !hidden.has(f.id)), [franchises, hidden]),
-    /** Franchises the user took away. */
-    hidden: useMemo(() => all.filter((f) => hidden.has(f.id)).sort((a, b) => a.name.localeCompare(b.name)), [all, hidden]),
     options: useMemo(() => options.filter((f) => !hidden.has(f.id)), [options, hidden]),
     franchisesOf,
     nameFor,

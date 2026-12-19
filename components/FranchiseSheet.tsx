@@ -94,6 +94,7 @@ export default function FranchiseSheet({
   const [picked, setPicked] = useState<(typeof VIEWS)[number]["id"]>("films");
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [confirming, setConfirming] = useState(false); // removing it all can't be undone in the app
   // With no series left, the switch only shows while editing, so they can be put back.
   const hasSeries = franchise.series.length > 0 || (editing && franchise.removed.some((t) => t.type === "tv"));
   const view = hasSeries ? picked : "films";
@@ -128,7 +129,10 @@ export default function FranchiseSheet({
         <h2 className="relative min-w-0 text-xl font-semibold leading-tight">{franchise.name}</h2>
         <button
           type="button"
-          onClick={() => setEditing(!editing)}
+          onClick={() => {
+            setEditing(!editing);
+            setConfirming(false);
+          }}
           aria-pressed={editing}
           className="relative shrink-0 rounded-lg bg-black/60 px-3 py-2 text-sm font-medium text-accent hover:bg-black/80"
         >
@@ -175,14 +179,27 @@ export default function FranchiseSheet({
             Removed titles don&apos;t count towards this franchise. Your ratings and watchlist stay the same.
             {unsynced && " These changes are only saved on this device for now."}
           </p>
-          <button
-            type="button"
-            onClick={onHide}
-            className="mt-3 w-full rounded-lg border border-line px-4 py-2.5 text-sm font-medium text-red-400 hover:border-red-400"
-          >
-            Remove whole franchise
-          </button>
-          <p className="mt-2 text-xs text-muted">You can put it back from the bottom of Insights.</p>
+          {confirming ? (
+            <div role="group" aria-label={`Remove ${franchise.name}?`} className="mt-3 rounded-xl border border-red-400/50 p-3">
+              <p className="text-sm">Remove {franchise.name} for good? There&apos;s no button to bring it back.</p>
+              <div className="mt-3 flex gap-2">
+                <button type="button" onClick={() => setConfirming(false)} className="flex-1 rounded-lg border border-line px-4 py-2.5 text-sm">
+                  Keep it
+                </button>
+                <button type="button" onClick={onHide} className="flex-1 rounded-lg bg-red-400 px-4 py-2.5 text-sm font-semibold text-black">
+                  Remove
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirming(true)}
+              className="mt-3 w-full rounded-lg border border-line px-4 py-2.5 text-sm font-medium text-red-400 hover:border-red-400"
+            >
+              Remove whole franchise
+            </button>
+          )}
         </>
       )}
       {sections.length > 0 ? (

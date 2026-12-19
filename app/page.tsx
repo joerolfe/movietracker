@@ -758,7 +758,7 @@ function WatchlistSheet({
 export default function Home() {
   const { entries, loaded, status: entriesStatus, save, remove, replaceAll, refresh } = useEntries();
   const watchlist = useWatchlist();
-  const { edits, status: editStatus, setMember, setHidden } = useFranchiseEdits();
+  const { edits, status: editStatus, setMember, hide: hideFranchise } = useFranchiseEdits();
   const status = worst(entriesStatus, watchlist.status);
   const [tab, setTabState] = useState<TabId>("movie");
   const [syncOpen, setSyncOpen] = useState(false);
@@ -786,7 +786,6 @@ export default function Home() {
   const watchLibrary = useLibrary("watchlist", watchlist.items, usesFranchises);
   const {
     franchises,
-    hidden: hiddenFranchises,
     find: findFranchise,
     nameFor: franchiseNameFor,
     inSeries,
@@ -1004,8 +1003,6 @@ export default function Home() {
           entries={entries}
           libraries={[filmLibrary, seriesLibrary]}
           franchises={franchises}
-          hiddenFranchises={hiddenFranchises}
-          onRestoreFranchise={(id) => setHidden(id, false)}
           franchiseState={franchiseState}
           onRetryFranchises={retryFranchises}
           onOpenTitle={(e) => push({ kind: "rate", item: toResult(e) })}
@@ -1084,7 +1081,7 @@ export default function Home() {
                   unsynced={editsUnsynced}
                   onSet={(t, on) => setFranchise(franchise.id, t, on)}
                   onHide={() => {
-                    setHidden(franchise.id, true);
+                    hideFranchise(franchise.id);
                     close();
                   }}
                   onClose={close}
