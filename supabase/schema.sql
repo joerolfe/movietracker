@@ -78,7 +78,7 @@ begin
 exception when duplicate_object then null;
 end $$;
 
--- Titles taken out of a franchise on the Insights tab. This part also works run on its own.
+-- Changes to franchises: titles added or removed, and whole franchises removed. This part also works run on its own.
 create table if not exists public.movie_removed (
   key text primary key,
   data jsonb not null,

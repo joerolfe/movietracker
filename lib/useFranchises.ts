@@ -239,13 +239,13 @@ export function useFranchises({
 
   const nameFor = useCallback(
     (key: string, info: TitleFile | undefined) => {
-      const [best] = franchisesOf(key, info);
+      const best = franchisesOf(key, info).find((id) => !edits.hidden.has(id));
       return options.find((o) => o.id === best)?.name;
     },
-    [franchisesOf, options],
+    [franchisesOf, options, edits.hidden],
   );
 
-  /** Whether a title is in any franchise. Undefined until that's known. */
+  /** Whether a title is in any franchise, even one the user took away. Undefined until that's known. */
   const inSeries = useCallback(
     (key: string, info: TitleFile | undefined): boolean | undefined =>
       options.length === 0 || !info ? undefined : franchisesOf(key, info).length > 0,
@@ -258,9 +258,12 @@ export function useFranchises({
     [loaded],
   );
 
+  const { hidden } = edits;
   return {
-    franchises,
-    options,
+    franchises: useMemo(() => franchises.filter((f) => !hidden.has(f.id)), [franchises, hidden]),
+    /** Franchises the user took away. */
+    hidden: useMemo(() => all.filter((f) => hidden.has(f.id)).sort((a, b) => a.name.localeCompare(b.name)), [all, hidden]),
+    options: useMemo(() => options.filter((f) => !hidden.has(f.id)), [options, hidden]),
     franchisesOf,
     nameFor,
     inSeries,

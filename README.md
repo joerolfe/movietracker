@@ -46,7 +46,7 @@ Edits apply instantly and are queued in `localStorage`, so the app keeps working
 - `lib/useKnownFor.ts`, `app/api/known-for/route.ts` – what each actor is most famous for
 - `components/SyncSheet.tsx` – sync status, sync now, import/export
 - `lib/useSyncedList.ts` – localStorage cache + Supabase mirror with an offline write queue
-- `lib/useEntries.ts`, `lib/useWatchlist.ts`, `lib/useFranchiseEdits.ts` – ratings, watchlist and titles added to or removed from franchises (both in `movie_removed`), built on `useSyncedList`
+- `lib/useEntries.ts`, `lib/useWatchlist.ts`, `lib/useFranchiseEdits.ts` – ratings, watchlist and changes to franchises: titles added or removed, and whole franchises removed (all in `movie_removed`), built on `useSyncedList`
 - `supabase/schema.sql` – tables, open access policies and realtime
 
 ## Storage

@@ -122,6 +122,7 @@ export const FILM_LISTS: FilmList[] = [
     name: "MCU",
     featured: true,
     discover: { with_keywords: "180547", with_companies: "420", without_genres: "16,99,10770" },
+    exclude: [894205], // Werewolf by Night, a TV special
     // Excluded: the Slingshot web shorts.
     series: {
       discover: { with_keywords: "180547", without_genres: "16,99", "vote_count.gte": "100" },

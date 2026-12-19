@@ -117,6 +117,8 @@ export default function InsightsPanel({
   entries,
   libraries,
   franchises,
+  hiddenFranchises,
+  onRestoreFranchise,
   franchiseState,
   onRetryFranchises,
   onOpenTitle,
@@ -127,6 +129,8 @@ export default function InsightsPanel({
   entries: Entry[];
   libraries: Library[];
   franchises: FranchiseProgress[];
+  hiddenFranchises: FranchiseProgress[];
+  onRestoreFranchise: (id: string) => void;
   franchiseState: "loading" | "done" | "partial";
   onRetryFranchises: () => void;
   onOpenTitle: (e: Entry) => void;
@@ -150,6 +154,7 @@ export default function InsightsPanel({
   const failed = libraries.reduce((n, l) => n + l.failed, 0);
 
   const [showOthers, setShowOthers] = useState(false);
+  const [showHidden, setShowHidden] = useState(false);
   const completed = franchises.filter(isComplete);
   const ongoing = franchises.filter((f) => !isComplete(f));
   const featured = ongoing.filter((f) => f.featured);
@@ -214,6 +219,30 @@ export default function InsightsPanel({
               Completed <span className="font-normal text-muted">{completed.length}</span>
             </h3>
             <FranchiseList items={completed} onOpen={onOpenFranchise} />
+          </div>
+        )}
+        {hiddenFranchises.length > 0 && (
+          <div className="mt-4">
+            <button type="button" onClick={() => setShowHidden(!showHidden)} aria-expanded={showHidden} className="py-2 text-sm text-accent">
+              {showHidden ? "Hide removed franchises" : `Removed franchises (${hiddenFranchises.length})`}
+            </button>
+            {showHidden && (
+              <ul className="divide-y divide-line">
+                {hiddenFranchises.map((f) => (
+                  <li key={f.id} className="flex items-center justify-between gap-3 py-1">
+                    <span className="min-w-0 truncate text-sm">{f.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => onRestoreFranchise(f.id)}
+                      aria-label={`Put ${f.name} back`}
+                      className="shrink-0 px-2 py-2.5 text-sm font-medium text-accent"
+                    >
+                      Put back
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         )}
         {franchiseState === "loading" && <p className="mt-2 text-sm text-muted">Loading franchises…</p>}

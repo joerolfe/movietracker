@@ -81,12 +81,14 @@ export default function FranchiseSheet({
   shelf,
   unsynced,
   onSet,
+  onHide,
   onClose,
 }: {
   franchise: FranchiseProgress;
   shelf: Shelf;
   unsynced: boolean; // removals can't reach Supabase
   onSet: (item: SearchResult, on: boolean) => void;
+  onHide: () => void;
   onClose: () => void;
 }) {
   const [picked, setPicked] = useState<(typeof VIEWS)[number]["id"]>("films");
@@ -168,10 +170,20 @@ export default function FranchiseSheet({
       </p>
       <ProgressBar value={seen.length} max={items.length} />
       {editing && (
-        <p className="mt-3 text-sm text-muted">
-          Removed titles don&apos;t count towards this franchise. Your ratings and watchlist stay the same.
-          {unsynced && " These changes are only saved on this device for now."}
-        </p>
+        <>
+          <p className="mt-3 text-sm text-muted">
+            Removed titles don&apos;t count towards this franchise. Your ratings and watchlist stay the same.
+            {unsynced && " These changes are only saved on this device for now."}
+          </p>
+          <button
+            type="button"
+            onClick={onHide}
+            className="mt-3 w-full rounded-lg border border-line px-4 py-2.5 text-sm font-medium text-red-400 hover:border-red-400"
+          >
+            Remove whole franchise
+          </button>
+          <p className="mt-2 text-xs text-muted">You can put it back from the bottom of Insights.</p>
+        </>
       )}
       {sections.length > 0 ? (
         // In release order, so a timeline reads in sequence; your ratings show which you've seen.
